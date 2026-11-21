@@ -6567,10 +6567,6 @@
             "title": "Level Number Deleted",
             "type": "integer"
           },
-          "payments_voided": {
-            "title": "Payments Voided",
-            "type": "integer"
-          },
           "reverted_to_level": {
             "title": "Reverted To Level",
             "type": "integer"
@@ -6586,7 +6582,6 @@
           "sessions_deleted",
           "enrollments_deleted",
           "enrollments_reactivated",
-          "payments_voided",
           "group_level_number_after"
         ],
         "title": "DeleteLevelResult",

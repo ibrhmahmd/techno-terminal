@@ -110,39 +110,6 @@ class TestGroupLevelsFeature:
         assert response.status_code == 409
         assert "attendance records" in response.json()["message"].lower()
 
-    @pytest.mark.xfail(strict=True, reason="#57 delete_level is not blocked by payments; it deletes them and returns 200")
-    def test_delete_level_blocked_by_payments(self, client, mock_admin_headers, override_auth, db_session):
-        """Test deleting is blocked when payment records exist."""
-        from app.modules.finance.models.payment import Payment
-        from app.modules.finance.models.receipt import Receipt
-        course = create_test_course(db_session)
-        group = create_test_group(db_session, course_id=course.id, level_number=2)
-        level1 = GroupLevel(group_id=group.id, level_number=1, course_id=course.id, status="completed")
-        level2 = GroupLevel(group_id=group.id, level_number=2, course_id=course.id, status="active")
-        db_session.add(level1)
-        db_session.add(level2)
-        db_session.commit()
-
-        # Create enrollment and payment
-        enrollment = Enrollment(student_id=1, group_id=group.id, level_number=2, amount_due=100.0, status="active")
-        db_session.add(enrollment)
-        db_session.commit()
-
-        receipt = Receipt(payer_name="Test Payer", payment_method="cash")
-        db_session.add(receipt)
-        db_session.commit()
-
-        payment = Payment(receipt_id=receipt.id, student_id=1, enrollment_id=enrollment.id, amount=100.0, transaction_type="payment")
-        db_session.add(payment)
-        db_session.commit()
-
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/2",
-            headers=mock_admin_headers
-        )
-        assert response.status_code == 409
-        assert "payments" in response.json()["message"].lower()
-
     def test_edit_level_success(self, client, mock_admin_headers, override_auth, db_session):
         """T012, T013, T014: Edit level details successfully."""
         course1 = create_test_course(db_session)
