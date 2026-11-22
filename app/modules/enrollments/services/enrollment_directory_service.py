@@ -19,7 +19,8 @@ class EnrollmentDirectoryService:
         self._repo = EnrollmentDirectoryRepository(uow.session)
 
     def _require_student(self, student_id: int) -> None:
-        if self._uow.session.get(Student, student_id) is None:
+        student = self._uow.session.get(Student, student_id)
+        if student is None or student.deleted_at is not None:
             raise NotFoundError(f"Student {student_id} not found.")
 
     def _require_group(self, group_id: int) -> None:

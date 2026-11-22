@@ -66,7 +66,7 @@ class BiRepository:
             JOIN users u ON u.employee_id = emp.id
             LEFT JOIN groups g ON emp.id = g.instructor_id AND g.status = 'active'
             LEFT JOIN enrollments en ON g.id = en.group_id AND en.status = 'active'
-            WHERE u.role = 'instructor'
+            WHERE u.role = 'instructor' AND emp.deleted_at IS NULL
             GROUP BY emp.id, emp.full_name
             ORDER BY active_students DESC
         """)
@@ -119,7 +119,7 @@ class BiRepository:
             JOIN users u ON u.employee_id = e.id
             LEFT JOIN InstructorRev r ON r.instructor_id = e.id
             LEFT JOIN InstructorAtt a ON a.instructor_id = e.id
-            WHERE u.role = 'instructor'
+            WHERE u.role = 'instructor' AND e.deleted_at IS NULL
         """)
         rows = self._session.execute(stmt).all()
         return [InstructorValueMatrixDTO(**r._mapping) for r in rows]

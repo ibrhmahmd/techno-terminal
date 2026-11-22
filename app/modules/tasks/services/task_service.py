@@ -70,7 +70,7 @@ class TaskService:
             emp = self._uow._session.get(Employee, dto.assigned_to) if 'Employee' in globals() else self._uow._session.execute(
                 select(Employee).where(Employee.id == dto.assigned_to)
             ).scalar_one_or_none()
-            if not emp:
+            if not emp or emp.deleted_at is not None:
                 raise NotFoundError(f"Employee {dto.assigned_to} not found.")
 
         task = self._tasks.create_task(dto, current_user.id)

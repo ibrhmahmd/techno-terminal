@@ -209,7 +209,7 @@ class GroupLifecycleService:
         if data.instructor_id:
             # Validate instructor exists (employees table)
             instructor = session.get(Employee, data.instructor_id)
-            if not instructor:
+            if not instructor or instructor.deleted_at is not None:
                 raise NotFoundError(f"Instructor {data.instructor_id} not found")
             # Update group's instructor_id
             group.instructor_id = data.instructor_id

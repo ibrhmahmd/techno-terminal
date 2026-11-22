@@ -23,7 +23,7 @@ def get_enriched_group_by_id(session: Session, group_id: int) -> EnrichedGroupDT
             g.name AS group_name,
             g.course_id,
             c.name AS course_name,
-            g.instructor_id,
+            e.id AS instructor_id,
             COALESCE(e.full_name, '{INSTRUCTOR_PLACEHOLDER}') AS instructor_name,
             g.level_number,
             g.default_day,
@@ -41,7 +41,7 @@ def get_enriched_group_by_id(session: Session, group_id: int) -> EnrichedGroupDT
             ) AS current_student_count
         FROM groups g
         JOIN courses c ON g.course_id = c.id
-        LEFT JOIN employees e ON g.instructor_id = e.id
+        LEFT JOIN employees e ON g.instructor_id = e.id AND e.deleted_at IS NULL
         WHERE g.id = :group_id
     """)
     result = session.execute(stmt, {"group_id": group_id}).fetchone()
@@ -57,7 +57,7 @@ def get_enriched_groups(session: Session) -> list[EnrichedGroupDTO]:
             g.name AS group_name,
             g.course_id,
             c.name AS course_name,
-            g.instructor_id,
+            e.id AS instructor_id,
             COALESCE(e.full_name, '{INSTRUCTOR_PLACEHOLDER}') AS instructor_name,
             g.level_number,
             g.default_day,
@@ -75,7 +75,7 @@ def get_enriched_groups(session: Session) -> list[EnrichedGroupDTO]:
             ) AS current_student_count
         FROM groups g
         JOIN courses c ON g.course_id = c.id
-        LEFT JOIN employees e ON g.instructor_id = e.id
+        LEFT JOIN employees e ON g.instructor_id = e.id AND e.deleted_at IS NULL
         WHERE g.status = '{GROUP_STATUS_ACTIVE}'
         ORDER BY g.id
     """)
@@ -91,7 +91,7 @@ def get_enriched_groups_by_date(session: Session, target_date: str) -> list[Enri
             g.name AS group_name,
             g.course_id,
             c.name AS course_name,
-            g.instructor_id,
+            e.id AS instructor_id,
             COALESCE(e.full_name, '{INSTRUCTOR_PLACEHOLDER}') AS instructor_name,
             g.level_number,
             g.default_day,
@@ -109,7 +109,7 @@ def get_enriched_groups_by_date(session: Session, target_date: str) -> list[Enri
             ) AS current_student_count
         FROM groups g
         JOIN courses c ON g.course_id = c.id
-        LEFT JOIN employees e ON g.instructor_id = e.id
+        LEFT JOIN employees e ON g.instructor_id = e.id AND e.deleted_at IS NULL
         JOIN sessions s ON g.id = s.group_id
         WHERE g.status = '{GROUP_STATUS_ACTIVE}' AND s.session_date = :target_date
         ORDER BY g.id
@@ -223,9 +223,9 @@ def filter_groups_query(
     # ── Instructor presence ───────────────────────────────────────────────────
     if filters.has_instructor is not None:
         if filters.has_instructor:
-            where_clauses.append("g.instructor_id IS NOT NULL")
+            where_clauses.append("e.id IS NOT NULL")
         else:
-            where_clauses.append("g.instructor_id IS NULL")
+            where_clauses.append("e.id IS NULL")
 
     # ── Capacity ──────────────────────────────────────────────────────────────
     if filters.max_capacity_min is not None:
@@ -340,7 +340,7 @@ def filter_groups_query(
             g.name AS group_name,
             g.course_id,
             c.name AS course_name,
-            g.instructor_id,
+            e.id AS instructor_id,
             COALESCE(e.full_name, '{INSTRUCTOR_PLACEHOLDER}') AS instructor_name,
             g.level_number,
             g.default_day,
@@ -358,7 +358,7 @@ def filter_groups_query(
             ) AS current_student_count
         FROM groups g
         JOIN courses c ON g.course_id = c.id
-        LEFT JOIN employees e ON g.instructor_id = e.id
+        LEFT JOIN employees e ON g.instructor_id = e.id AND e.deleted_at IS NULL
     """
 
     # ── Count query ───────────────────────────────────────────────────────────

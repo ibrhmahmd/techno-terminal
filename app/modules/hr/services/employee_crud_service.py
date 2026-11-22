@@ -19,7 +19,7 @@ from app.modules.hr.schemas import (
 from app.modules.hr.services.integrity_error_mapper import (
     translate_employee_integrity_error,
 )
-from app.shared.exceptions import ConflictError, NotFoundError
+from app.shared.exceptions import BusinessRuleError, ConflictError, NotFoundError
 
 
 class EmployeeCrudService:
@@ -140,10 +140,19 @@ class EmployeeCrudService:
 
         Raises:
             NotFoundError: If the employee is missing or already deleted
+            BusinessRuleError: If the employee instructs any active group
         """
         existing = self._employees.get_by_id(employee_id)
         if not existing:
             raise NotFoundError(f"Employee {employee_id} not found")
+
+        # #287: a deleted instructor must not be left on live groups.
+        active_groups = self._employees.count_active_groups_taught(employee_id)
+        if active_groups:
+            raise BusinessRuleError(
+                f"Cannot delete employee {employee_id}: instructor of {active_groups} "
+                "active group(s). Reassign them first."
+            )
 
         blocked = self._block_logins(existing)
 

@@ -383,7 +383,7 @@ class SearchRepository:
                     COALESCE(emp.full_name, 'Unknown') as instructor_name
                 FROM enrollments e
                 JOIN groups g ON g.id = e.group_id
-                LEFT JOIN employees emp ON emp.id = g.instructor_id
+                LEFT JOIN employees emp ON emp.id = g.instructor_id AND emp.deleted_at IS NULL
                 WHERE e.status = 'active'
                 ORDER BY e.student_id, e.id DESC
             )"""

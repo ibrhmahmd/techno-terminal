@@ -74,6 +74,18 @@ class EmployeeRepository:
             return None
         return emp
 
+    def count_active_groups_taught(self, employee_id: int) -> int:
+        """Active groups this employee is the instructor of (ADR-0004 cross-module read)."""
+        # Lazy import, like crm's repositories: academics sits above hr (ADR-0003).
+        from app.modules.academics.models.group_models import Group
+
+        stmt = (
+            select(func.count())
+            .select_from(Group)
+            .where(Group.instructor_id == employee_id, Group.status == "active")
+        )
+        return self._session.execute(stmt).scalar_one()
+
     def soft_delete(self, employee_id: int, deleted_by: int) -> Employee:
         """Stamp soft-delete markers on a live employee.
 
