@@ -116,6 +116,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_date ON public.sessions USING btree (ses
 CREATE INDEX IF NOT EXISTS idx_sessions_group ON public.sessions USING btree (group_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_group_level ON public.sessions USING btree (group_id, level_number);
 CREATE INDEX IF NOT EXISTS idx_sessions_group_level_id ON public.sessions USING btree (group_level_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sessions_active_session_number ON public.sessions USING btree (group_id, level_number, session_number) WHERE status <> 'cancelled';
 
 -- -----------------------------------------------------------------------------
 -- Indexes for table student_activity_log

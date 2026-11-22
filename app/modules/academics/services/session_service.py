@@ -5,11 +5,12 @@ Service class for Session-related business logic.
 """
 from datetime import timedelta
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.db.uow import UnitOfWork
 from app.shared.audit_utils import apply_create_audit, apply_update_audit
-from app.shared.exceptions import NotFoundError, BusinessRuleError
+from app.shared.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.modules.academics.models import Course
 from app.modules.academics.models import CourseSession
 from app.modules.hr.models import Employee
@@ -70,6 +71,7 @@ class SessionService:
         if not course:
             raise NotFoundError(f"Course for group {data.group_id} not found.")
 
+        repo.lock_group_row(self._uow.session, data.group_id)
         existing = repo.count_sessions(self._uow.session, data.group_id, data.level_number)
         if existing > 0:
             raise BusinessRuleError(
@@ -83,14 +85,20 @@ class SessionService:
             next_weekday(data.start_date, group.default_day)
             if group.default_day else data.start_date
         )
-        sessions = create_sessions_in_session(
-            session=self._uow.session,
-            group=group,
-            sessions_count=course.sessions_per_level,
-            start_date=snapped,
-            group_level_id=gl_id,
-        )
-        self._uow.commit()
+        try:
+            sessions = create_sessions_in_session(
+                session=self._uow.session,
+                group=group,
+                sessions_count=course.sessions_per_level,
+                start_date=snapped,
+                group_level_id=gl_id,
+            )
+            self._uow.commit()
+        except IntegrityError as exc:
+            self._uow.rollback()
+            raise ConflictError(
+                f"Level {data.level_number} of group {data.group_id} already has sessions."
+            ) from exc
         return sessions
 
     def add_extra_session(
@@ -106,6 +114,7 @@ class SessionService:
                 f"Group {data.group_id} already has a session on {data.extra_date}."
             )
 
+        repo.lock_group_row(self._uow.session, data.group_id)
         next_num = repo.get_next_session_number(self._uow.session, data.group_id, data.level_number)
 
         gl_id = repo.get_group_level_id(self._uow.session, data.group_id, data.level_number)
@@ -177,6 +186,7 @@ class SessionService:
         cs.status = SESSION_STATUS_CANCELLED
         old_number = cs.session_number
         cs.session_number = 0
+        self._uow.session.flush()  # the unique index is checked per row: free the number first
 
         stmt_attendance = select(Attendance).where(Attendance.session_id == session_id)
         attendances = self._uow.session.exec(stmt_attendance).all()
@@ -195,6 +205,7 @@ class SessionService:
         for fs in future_sessions:
             fs.session_number -= 1
             self._uow.session.add(fs)
+            self._uow.session.flush()  # ascending, one row at a time (unique index)
 
         stmt_max = select(CourseSession).where(
             CourseSession.group_id == cs.group_id,
@@ -266,6 +277,7 @@ class SessionService:
         for fs in future_sessions:
             fs.session_number += 1
             self._uow.session.add(fs)
+            self._uow.session.flush()  # descending, one row at a time (unique index)
 
         cs.session_number = expected_number
         cs.status = SESSION_STATUS_SCHEDULED

@@ -7,6 +7,7 @@ from typing import Sequence
 from sqlmodel import Session, select, func
 from app.modules.academics.models import CourseSession
 from app.modules.academics.models.group_level_models import GroupLevel
+from app.modules.academics.models.group_models import Group
 
 
 def get_session_by_id(session: Session, session_id: int) -> CourseSession | None:
@@ -35,6 +36,11 @@ def list_sessions_by_level(
         .order_by(CourseSession.session_number)
     )
     return session.exec(stmt).all()
+
+
+def lock_group_row(session: Session, group_id: int) -> None:
+    """Row lock on the group until the transaction ends: serialises session numbering (#259)."""
+    session.exec(select(Group.id).where(Group.id == group_id).with_for_update()).first()
 
 
 def count_sessions(session: Session, group_id: int, level_number: int) -> int:
