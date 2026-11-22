@@ -39,3 +39,13 @@ def test_raced_generate_hits_the_index_and_maps_to_conflict(uow, monkeypatch):
 
     with pytest.raises(ConflictError):
         SessionService(uow).generate_level_sessions(data)
+
+
+def test_generate_tags_sessions_with_the_requested_level(uow):
+    group, _ = _setup(uow)
+    create_test_group_level(uow.session, group.id, 2, group.course_id)
+    data = GenerateLevelSessionsInput(group_id=group.id, level_number=2, start_date=date(2026, 6, 1))
+
+    made = SessionService(uow).generate_level_sessions(data)
+
+    assert made and {c.level_number for c in made} == {2}

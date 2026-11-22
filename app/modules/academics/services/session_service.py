@@ -91,6 +91,7 @@ class SessionService:
                 group=group,
                 sessions_count=course.sessions_per_level,
                 start_date=snapped,
+                level_number=data.level_number,  # was ignored: sessions were tagged with group.level_number
                 group_level_id=gl_id,
             )
             self._uow.commit()
