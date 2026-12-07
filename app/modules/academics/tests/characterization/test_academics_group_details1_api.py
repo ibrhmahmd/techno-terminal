@@ -146,7 +146,6 @@ def test_delete_level_happy_path(client_with_uow, override_auth, mock_admin_head
         "sessions_deleted",
         "enrollments_deleted",
         "enrollments_reactivated",
-        "payments_voided",
         "group_level_number_after",
     }
     assert data["level_number_deleted"] == 2
@@ -154,7 +153,6 @@ def test_delete_level_happy_path(client_with_uow, override_auth, mock_admin_head
     assert data["sessions_deleted"] == 1
     assert data["enrollments_deleted"] == 0
     assert data["enrollments_reactivated"] == 0
-    assert data["payments_voided"] == 0
     assert data["group_level_number_after"] == 1
 
 

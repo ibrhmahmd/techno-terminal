@@ -41,7 +41,7 @@ class EnrollmentDirectoryRepository:
                        e.full_name AS instructor_name
                 FROM groups g
                 LEFT JOIN courses c ON c.id = g.course_id
-                LEFT JOIN employees e ON e.id = g.instructor_id
+                LEFT JOIN employees e ON e.id = g.instructor_id AND e.deleted_at IS NULL
                 WHERE g.id = :group_id
             """),
             params={"group_id": group_id},

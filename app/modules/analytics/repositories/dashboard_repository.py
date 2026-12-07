@@ -112,7 +112,7 @@ class DashboardRepository:
                 COUNT(en.id) AS student_count
             FROM groups g
             JOIN courses c ON g.course_id = c.id
-            LEFT JOIN employees e ON g.instructor_id = e.id
+            LEFT JOIN employees e ON g.instructor_id = e.id AND e.deleted_at IS NULL
             LEFT JOIN enrollments en ON en.group_id = g.id AND en.status = 'active'
             WHERE g.id IN :group_ids
             GROUP BY g.id, c.name, e.id, e.full_name

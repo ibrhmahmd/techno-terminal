@@ -31,7 +31,6 @@ from app.modules.academics.schemas.group_schemas import ScheduleGroupInput as Cr
 from app.shared.time_helpers import next_weekday, fmt_12h
 from app.shared.datetime_utils import utc_now
 from app.modules.enrollments.models.enrollment_models import Enrollment
-from app.modules.finance.models.payment import Payment
 from app.modules.attendance.models.attendance_models import Attendance
 from app.modules.crm.models.activity_models import StudentActivityLog
 
@@ -210,7 +209,7 @@ class GroupLifecycleService:
         if data.instructor_id:
             # Validate instructor exists (employees table)
             instructor = session.get(Employee, data.instructor_id)
-            if not instructor:
+            if not instructor or instructor.deleted_at is not None:
                 raise NotFoundError(f"Instructor {data.instructor_id} not found")
             # Update group's instructor_id
             group.instructor_id = data.instructor_id
@@ -309,19 +308,11 @@ class GroupLifecycleService:
         if level_number == 1:
             raise BusinessRuleError("Cannot delete the first/only level of a group")
 
-        # 5. Void payments for this level (soft-delete)
-        payments_stmt = (
-            select(Payment)
-            .join(Enrollment, Payment.enrollment_id == Enrollment.id)
-            .where(Enrollment.group_id == group_id)
-            .where(Enrollment.level_number == level_number)
-            .where(Payment.deleted_at.is_(None))
-        )
-        level_payments = list(session.exec(payments_stmt).all())
-        for p in level_payments:
-            p.deleted_at = utc_now()
-            session.add(p)
-        payments_voided_count = len(level_payments)
+        # 5. Refuse while money sits on the level (#286, same policy as cancel #280)
+        if repo.level_has_live_payments(session, group_id, level_number):
+            raise BusinessRuleError(
+                f"Cannot delete level {level_number}: it has payments. Refund them first."
+            )
 
         # 6. Execute Cascades in correct order:
 
@@ -420,6 +411,5 @@ class GroupLifecycleService:
             sessions_deleted=sessions_deleted_count,
             enrollments_deleted=len(new_enrollment_ids),
             enrollments_reactivated=len(old_enrollments),
-            payments_voided=payments_voided_count,
             group_level_number_after=prev_level_number,
         )

@@ -29,7 +29,7 @@ class GroupCoreService:
             raise NotFoundError(f"Course {data.course_id} not found.")
 
         instructor = self._uow.session.get(Employee, data.instructor_id)
-        if not instructor:
+        if not instructor or instructor.deleted_at is not None:
             raise NotFoundError(f"Instructor {data.instructor_id} not found.")
 
         auto_name = f"{course.name} - {data.schedule.day} {fmt_12h(data.schedule.time_start)}"

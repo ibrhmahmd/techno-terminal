@@ -95,7 +95,7 @@ class GroupLevelService:
         if data.instructor_id is not None:
             # Validate instructor exists
             instructor = session.get(Employee, data.instructor_id)
-            if not instructor:
+            if not instructor or instructor.deleted_at is not None:
                 raise NotFoundError(f"Instructor {data.instructor_id} not found")
             level.instructor_id = data.instructor_id
 
