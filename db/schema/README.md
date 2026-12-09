@@ -15,6 +15,7 @@ Files are numbered to indicate loading order:
 | `40` | Functions |
 | `50` | Triggers |
 | `60` | Additional constraints |
+| `70` | Security (RLS, revokes) |
 | `90` | Seed data |
 
 ## Dependency Order
@@ -38,6 +39,7 @@ When adding new files or modifying existing ones, maintain this dependency order
 40_functions.sql (standalone)
 50_triggers.sql (depends on tables and functions)
 60_constraints.sql (depends on tables)
+70_security.sql (RLS and revokes; runs after everything else)
 90_seed_data.sql (depends on all tables)
 ```
 

@@ -32,6 +32,7 @@
 --   45_reporting_views.sql - Audit, finance and BI views (from migrations 074-076)
 --   50_triggers.sql       - All triggers
 --   60_constraints.sql    - Additional constraints
+--   70_security.sql       - RLS on all tables, anon/authenticated revokes
 --   90_seed_data.sql      - Initial seed data
 --
 -- =============================================================================
@@ -65,6 +66,7 @@
 \i schema/45_reporting_views.sql
 \i schema/50_triggers.sql
 \i schema/60_constraints.sql
+\i schema/70_security.sql
 \i schema/90_seed_data.sql
 
 -- =============================================================================

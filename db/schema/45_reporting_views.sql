@@ -29,7 +29,7 @@
 -- SCENARIO A 🔵 INFO — Zero-Charge Active Enrollments
 -- Active enrollments where amount_due is NULL or 0
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_zero_charge_enrollments AS
+CREATE OR REPLACE VIEW v_audit_zero_charge_enrollments WITH (security_invoker = on) AS
 SELECT
     e.id           AS enrollment_id,
     s.full_name    AS student_name,
@@ -58,7 +58,7 @@ COMMENT ON VIEW v_audit_zero_charge_enrollments IS
 -- SCENARIO B 🟡 WARNING — Overpaid Enrollments (Credit Balances)
 -- Net payments exceed net_due — duplicate payment or credit not returned
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_overpaid_enrollments AS
+CREATE OR REPLACE VIEW v_audit_overpaid_enrollments WITH (security_invoker = on) AS
 SELECT
     e.id                                             AS enrollment_id,
     s.full_name                                      AS student_name,
@@ -99,7 +99,7 @@ COMMENT ON VIEW v_audit_overpaid_enrollments IS
 -- SCENARIO C 🟡 WARNING — Orphaned Payments (No Enrollment Link)
 -- course_level payments with no enrollment_id — money unattributable
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_orphaned_payments AS
+CREATE OR REPLACE VIEW v_audit_orphaned_payments WITH (security_invoker = on) AS
 SELECT
     p.id               AS payment_id,
     r.receipt_number,
@@ -128,7 +128,7 @@ COMMENT ON VIEW v_audit_orphaned_payments IS
 -- SCENARIO D 🔴 ERROR — Duplicate Active Enrollments
 -- Same (student_id, group_id) pair has >1 active enrollment row
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_duplicate_enrollments AS
+CREATE OR REPLACE VIEW v_audit_duplicate_enrollments WITH (security_invoker = on) AS
 SELECT
     s.id               AS student_id,
     s.full_name        AS student_name,
@@ -158,7 +158,7 @@ COMMENT ON VIEW v_audit_duplicate_enrollments IS
 -- SCENARIO E 🔵 INFO — Active Enrollments on Inactive/Archived Groups
 -- Enrollment is active but parent group is no longer active
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_dead_group_enrollments AS
+CREATE OR REPLACE VIEW v_audit_dead_group_enrollments WITH (security_invoker = on) AS
 SELECT
     e.id           AS enrollment_id,
     s.full_name    AS student_name,
@@ -188,7 +188,7 @@ COMMENT ON VIEW v_audit_dead_group_enrollments IS
 -- SCENARIO F 🟡 WARNING — Dropped/Transferred with Unrefunded Balance
 -- Student left but money was never refunded or carried forward
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_unrefunded_exits AS
+CREATE OR REPLACE VIEW v_audit_unrefunded_exits WITH (security_invoker = on) AS
 SELECT
     e.id                                             AS enrollment_id,
     s.full_name                                      AS student_name,
@@ -226,7 +226,7 @@ COMMENT ON VIEW v_audit_unrefunded_exits IS
 -- Enrollment references a (group_id, level_number) with no group_levels entry
 -- Note: Report 4 (Round Cost) emits data_quality_warning when this has results
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_level_mismatch AS
+CREATE OR REPLACE VIEW v_audit_level_mismatch WITH (security_invoker = on) AS
 SELECT
     e.id           AS enrollment_id,
     s.full_name    AS student_name,
@@ -258,7 +258,7 @@ COMMENT ON VIEW v_audit_level_mismatch IS
 -- SCENARIO I 🟡 WARNING — Full or Over-Discounts (≥ 100% of amount_due)
 -- discount_applied >= amount_due — charge effectively zeroed or negated
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_overdiscounted_enrollments AS
+CREATE OR REPLACE VIEW v_audit_overdiscounted_enrollments WITH (security_invoker = on) AS
 SELECT
     e.id                                                        AS enrollment_id,
     s.full_name                                                 AS student_name,
@@ -290,7 +290,7 @@ COMMENT ON VIEW v_audit_overdiscounted_enrollments IS
 -- Run this first. Any non-zero count tells you where to look.
 -- Returns: code, severity, label, anomaly_count for all 8 scenarios (A-G, I)
 -- =============================================================================
-CREATE OR REPLACE VIEW v_audit_summary AS
+CREATE OR REPLACE VIEW v_audit_summary WITH (security_invoker = on) AS
 SELECT 'A' AS code, 'INFO'    AS severity, 'Zero-Charge Active Enrollments'            AS label,
        COUNT(*) AS anomaly_count
 FROM enrollments e JOIN students s ON s.id = e.student_id
@@ -406,7 +406,7 @@ SELECT 'Migration 074 applied successfully — 10 audit views created' AS status
 -- v_finance_monthly_revenue
 -- Core KPI: how much money arrived each month, net of refunds
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_monthly_revenue AS
+CREATE OR REPLACE VIEW v_finance_monthly_revenue WITH (security_invoker = on) AS
 SELECT
     date_trunc('month', r.paid_at)::date                                      AS month,
     COUNT(DISTINCT r.id)                                                       AS receipt_count,
@@ -431,7 +431,7 @@ COMMENT ON VIEW v_finance_monthly_revenue IS
 -- v_finance_revenue_by_course
 -- Strategic: which courses generate the most revenue and have best collection rates
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_revenue_by_course AS
+CREATE OR REPLACE VIEW v_finance_revenue_by_course WITH (security_invoker = on) AS
 SELECT
     c.id                                                                       AS course_id,
     c.name                                                                     AS course_name,
@@ -468,7 +468,7 @@ COMMENT ON VIEW v_finance_revenue_by_course IS
 -- v_finance_outstanding_balances
 -- Accounts Receivable: every active enrollment where student still owes money
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_outstanding_balances AS
+CREATE OR REPLACE VIEW v_finance_outstanding_balances WITH (security_invoker = on) AS
 SELECT
     s.id                                                                       AS student_id,
     s.full_name                                                                AS student_name,
@@ -515,7 +515,7 @@ COMMENT ON VIEW v_finance_outstanding_balances IS
 -- v_finance_collection_rate_by_group
 -- Operational: which groups have poor payment follow-through
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_collection_rate_by_group AS
+CREATE OR REPLACE VIEW v_finance_collection_rate_by_group WITH (security_invoker = on) AS
 SELECT
     g.id                                                                       AS group_id,
     g.name                                                                     AS group_name,
@@ -551,7 +551,7 @@ COMMENT ON VIEW v_finance_collection_rate_by_group IS
 -- v_finance_payment_method_breakdown
 -- Operational: cash vs card vs bank transfer, per month
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_payment_method_breakdown AS
+CREATE OR REPLACE VIEW v_finance_payment_method_breakdown WITH (security_invoker = on) AS
 SELECT
     date_trunc('month', r.paid_at)::date                                       AS month,
     r.payment_method,
@@ -575,7 +575,7 @@ COMMENT ON VIEW v_finance_payment_method_breakdown IS
 -- v_finance_contract_instructor_costs
 -- Payroll: formalizes Report 4 (Round Cost) as a permanent, queryable view
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_contract_instructor_costs AS
+CREATE OR REPLACE VIEW v_finance_contract_instructor_costs WITH (security_invoker = on) AS
 WITH level_revenue AS (
     SELECT
         gl.id                                                                  AS group_level_id,
@@ -626,7 +626,7 @@ COMMENT ON VIEW v_finance_contract_instructor_costs IS
 -- v_finance_part_time_group_allocation
 -- Payroll: which groups each part-time instructor teaches (salary allocation setup)
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_part_time_group_allocation AS
+CREATE OR REPLACE VIEW v_finance_part_time_group_allocation WITH (security_invoker = on) AS
 SELECT
     emp.id                                                                     AS employee_id,
     emp.full_name                                                              AS instructor_name,
@@ -665,7 +665,7 @@ COMMENT ON VIEW v_finance_part_time_group_allocation IS
 -- Profitability: estimated monthly profit = revenue minus all known costs
 -- Note: part-time salaries approximated as fixed monthly cost
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_total_payroll_vs_revenue AS
+CREATE OR REPLACE VIEW v_finance_total_payroll_vs_revenue WITH (security_invoker = on) AS
 WITH months AS (
     -- generate months covered by actual payment data
     SELECT DISTINCT date_trunc('month', r.paid_at)::date AS month
@@ -736,7 +736,7 @@ COMMENT ON VIEW v_finance_total_payroll_vs_revenue IS
 -- v_finance_discount_impact
 -- Strategic: how much revenue is lost to discounts, by month and course
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_discount_impact AS
+CREATE OR REPLACE VIEW v_finance_discount_impact WITH (security_invoker = on) AS
 SELECT
     date_trunc('month', e.enrolled_at)::date                                   AS month,
     c.name                                                                     AS course_name,
@@ -765,7 +765,7 @@ COMMENT ON VIEW v_finance_discount_impact IS
 -- v_finance_high_risk_balances
 -- Risk: AR aging — active enrollments with unpaid balance AND enrolled > 30 days
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_high_risk_balances AS
+CREATE OR REPLACE VIEW v_finance_high_risk_balances WITH (security_invoker = on) AS
 SELECT
     s.id                                                                       AS student_id,
     s.full_name                                                                AS student_name,
@@ -823,7 +823,7 @@ COMMENT ON VIEW v_finance_high_risk_balances IS
 -- v_finance_group_revenue_summary
 -- Per-group P&L: billed, collected, outstanding, dropped count
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_group_revenue_summary AS
+CREATE OR REPLACE VIEW v_finance_group_revenue_summary WITH (security_invoker = on) AS
 SELECT
     g.id                                                                       AS group_id,
     g.name                                                                     AS group_name,
@@ -859,7 +859,7 @@ COMMENT ON VIEW v_finance_group_revenue_summary IS
 -- v_finance_waiting_list_revenue_potential
 -- Forecast: estimated revenue if all waiting students convert, per course
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_finance_waiting_list_revenue_potential AS
+CREATE OR REPLACE VIEW v_finance_waiting_list_revenue_potential WITH (security_invoker = on) AS
 WITH active_avg_fee AS (
     SELECT
         g.course_id,
@@ -894,7 +894,7 @@ COMMENT ON VIEW v_finance_waiting_list_revenue_potential IS
 -- SUMMARY VIEW — v_finance_summary
 -- Single-row KPI snapshot for dashboard header
 -- =============================================================================
-CREATE OR REPLACE VIEW v_finance_summary AS
+CREATE OR REPLACE VIEW v_finance_summary WITH (security_invoker = on) AS
 SELECT
     -- Revenue KPIs (current month)
     (
@@ -993,7 +993,7 @@ SELECT
 -- =============================================================================
 
 -- §1.1 New students per month
-CREATE OR REPLACE VIEW v_bi_new_students_monthly AS
+CREATE OR REPLACE VIEW v_bi_new_students_monthly WITH (security_invoker = on) AS
 SELECT
     to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
     date_trunc('month', created_at)::date               AS month_date,
@@ -1010,7 +1010,7 @@ COMMENT ON VIEW v_bi_new_students_monthly IS
 -- §1.2 Founding cohort (old customers) status breakdown
 -- Cutoff '2026-06-01' matches the system earliest cohort (May 2026 bulk import).
 -- Update cutoff as the business accumulates more history.
-CREATE OR REPLACE VIEW v_bi_founding_cohort_status AS
+CREATE OR REPLACE VIEW v_bi_founding_cohort_status WITH (security_invoker = on) AS
 WITH old_cohort AS (
     SELECT id, status, full_name, created_at
     FROM students
@@ -1029,7 +1029,7 @@ COMMENT ON VIEW v_bi_founding_cohort_status IS
 
 
 -- §1.3a Gender / age demographic breakdown
-CREATE OR REPLACE VIEW v_bi_gender_age_breakdown AS
+CREATE OR REPLACE VIEW v_bi_gender_age_breakdown WITH (security_invoker = on) AS
 SELECT
     gender,
     count(*)                                                          AS student_count,
@@ -1047,7 +1047,7 @@ COMMENT ON VIEW v_bi_gender_age_breakdown IS
 
 
 -- §1.3b Demographics completeness check
-CREATE OR REPLACE VIEW v_bi_demographics_completeness AS
+CREATE OR REPLACE VIEW v_bi_demographics_completeness WITH (security_invoker = on) AS
 SELECT
     count(*) FILTER (WHERE gender IS NULL OR date_of_birth IS NULL) AS missing_demographics,
     count(*) FILTER (WHERE gender IS NULL)                           AS missing_gender,
@@ -1069,7 +1069,7 @@ COMMENT ON VIEW v_bi_demographics_completeness IS
 -- =============================================================================
 
 -- §2.1 Waiting list size and enrollment status
-CREATE OR REPLACE VIEW v_bi_waiting_list_summary AS
+CREATE OR REPLACE VIEW v_bi_waiting_list_summary WITH (security_invoker = on) AS
 SELECT
     count(*)                                                               AS waiting_total,
     count(*) FILTER (WHERE EXISTS (
@@ -1087,7 +1087,7 @@ COMMENT ON VIEW v_bi_waiting_list_summary IS
 
 
 -- §2.2 Waiting list by join month
-CREATE OR REPLACE VIEW v_bi_waiting_list_by_month AS
+CREATE OR REPLACE VIEW v_bi_waiting_list_by_month WITH (security_invoker = on) AS
 SELECT
     to_char(date_trunc('month', created_at), 'YYYY-MM') AS joined_month,
     date_trunc('month', created_at)::date                AS joined_month_date,
@@ -1103,7 +1103,7 @@ COMMENT ON VIEW v_bi_waiting_list_by_month IS
 
 
 -- §2.3 Current wait duration for students still waiting
-CREATE OR REPLACE VIEW v_bi_current_wait_duration AS
+CREATE OR REPLACE VIEW v_bi_current_wait_duration WITH (security_invoker = on) AS
 SELECT
     round(avg(current_date - created_at::date)::numeric, 1)  AS avg_days_waiting,
     max(current_date - created_at::date)                      AS longest_wait_days,
@@ -1122,7 +1122,7 @@ COMMENT ON VIEW v_bi_current_wait_duration IS
 -- §2.4 Waiting → active conversions (from student_activity_log)
 -- Note: requires student_activity_log table with activity_type = ''status_change''
 -- and activity_subtype = ''waiting_to_active''. Returns 0 rows if no conversions logged.
-CREATE OR REPLACE VIEW v_bi_waiting_conversion_stats AS
+CREATE OR REPLACE VIEW v_bi_waiting_conversion_stats WITH (security_invoker = on) AS
 SELECT
     count(*)                                                            AS total_conversions,
     round(avg(extract(day FROM (sal.created_at - s.created_at)))::numeric, 1)
@@ -1146,7 +1146,7 @@ COMMENT ON VIEW v_bi_waiting_conversion_stats IS
 -- =============================================================================
 
 -- §3.1 Monthly revenue (payments only, no refunds)
-CREATE OR REPLACE VIEW v_bi_monthly_revenue AS
+CREATE OR REPLACE VIEW v_bi_monthly_revenue WITH (security_invoker = on) AS
 SELECT
     to_char(date_trunc('month', created_at), 'YYYY-MM')                AS month,
     date_trunc('month', created_at)::date                              AS month_date,
@@ -1162,7 +1162,7 @@ COMMENT ON VIEW v_bi_monthly_revenue IS
 
 
 -- §3.2 Total billed vs. collected summary (single row)
-CREATE OR REPLACE VIEW v_bi_billed_vs_collected AS
+CREATE OR REPLACE VIEW v_bi_billed_vs_collected WITH (security_invoker = on) AS
 SELECT
     coalesce(sum(e.amount_due), 0)                       AS total_billed_gross,
     coalesce(sum(e.discount_applied), 0)                 AS total_discounts,
@@ -1187,7 +1187,7 @@ COMMENT ON VIEW v_bi_billed_vs_collected IS
 
 
 -- §3.3 Payment completeness per enrollment (unpaid / partial / full / no-charge)
-CREATE OR REPLACE VIEW v_bi_payment_completeness AS
+CREATE OR REPLACE VIEW v_bi_payment_completeness WITH (security_invoker = on) AS
 WITH enr AS (
     SELECT
         e.id,
@@ -1224,7 +1224,7 @@ COMMENT ON VIEW v_bi_payment_completeness IS
 
 
 -- §3.4 Payment method mix
-CREATE OR REPLACE VIEW v_bi_payment_method_mix AS
+CREATE OR REPLACE VIEW v_bi_payment_method_mix WITH (security_invoker = on) AS
 SELECT
     r.payment_method,
     count(DISTINCT r.id)                           AS receipt_count,
@@ -1244,7 +1244,7 @@ COMMENT ON VIEW v_bi_payment_method_mix IS
 
 
 -- §3.5 Average revenue per paying student
-CREATE OR REPLACE VIEW v_bi_avg_revenue_per_student AS
+CREATE OR REPLACE VIEW v_bi_avg_revenue_per_student WITH (security_invoker = on) AS
 SELECT
     count(DISTINCT student_id)                                                 AS paying_students,
     coalesce(sum(amount), 0)                                                   AS total_revenue,
@@ -1263,7 +1263,7 @@ COMMENT ON VIEW v_bi_avg_revenue_per_student IS
 -- =============================================================================
 
 -- §4.1 Course-level breakdown
-CREATE OR REPLACE VIEW v_bi_course_performance AS
+CREATE OR REPLACE VIEW v_bi_course_performance WITH (security_invoker = on) AS
 SELECT
     c.id                                                                        AS course_id,
     c.name                                                                      AS course,
@@ -1291,7 +1291,7 @@ COMMENT ON VIEW v_bi_course_performance IS
 
 
 -- §4.2 Groups over capacity
-CREATE OR REPLACE VIEW v_bi_groups_over_capacity AS
+CREATE OR REPLACE VIEW v_bi_groups_over_capacity WITH (security_invoker = on) AS
 SELECT
     g.id                                        AS group_id,
     g.name                                      AS group_name,
@@ -1316,7 +1316,7 @@ COMMENT ON VIEW v_bi_groups_over_capacity IS
 -- =============================================================================
 
 -- §5.1 Instructor load — active groups only
-CREATE OR REPLACE VIEW v_bi_instructor_load AS
+CREATE OR REPLACE VIEW v_bi_instructor_load WITH (security_invoker = on) AS
 SELECT
     emp.id                                      AS employee_id,
     emp.full_name,
@@ -1338,7 +1338,7 @@ COMMENT ON VIEW v_bi_instructor_load IS
 -- NOTE: Uses emp.contract_percentage from the employees table (per-instructor rate).
 -- The BI doc hardcodes 25%; this view uses the stored per-instructor rate instead,
 -- which is more accurate. If contract_percentage is NULL, falls back to 25%.
-CREATE OR REPLACE VIEW v_bi_contract_instructor_cost AS
+CREATE OR REPLACE VIEW v_bi_contract_instructor_cost WITH (security_invoker = on) AS
 SELECT
     emp.id                                                              AS employee_id,
     emp.full_name,
@@ -1363,7 +1363,7 @@ COMMENT ON VIEW v_bi_contract_instructor_cost IS
 
 
 -- §5.3 Contract instructors with no active classes
-CREATE OR REPLACE VIEW v_bi_contract_instructors_idle AS
+CREATE OR REPLACE VIEW v_bi_contract_instructors_idle WITH (security_invoker = on) AS
 SELECT
     emp.id          AS employee_id,
     emp.full_name,
@@ -1381,7 +1381,7 @@ COMMENT ON VIEW v_bi_contract_instructors_idle IS
 
 
 -- §5.4 Headcount by employment type
-CREATE OR REPLACE VIEW v_bi_headcount_by_type AS
+CREATE OR REPLACE VIEW v_bi_headcount_by_type WITH (security_invoker = on) AS
 SELECT
     employment_type,
     count(*)                    AS headcount,
@@ -1399,7 +1399,7 @@ COMMENT ON VIEW v_bi_headcount_by_type IS
 -- =============================================================================
 
 -- §7.1 Attendance rate breakdown
-CREATE OR REPLACE VIEW v_bi_attendance_rate AS
+CREATE OR REPLACE VIEW v_bi_attendance_rate WITH (security_invoker = on) AS
 SELECT
     status,
     count(*)                                                          AS records,
@@ -1413,7 +1413,7 @@ COMMENT ON VIEW v_bi_attendance_rate IS
 
 
 -- §7.2 Enrollment status breakdown
-CREATE OR REPLACE VIEW v_bi_enrollment_status AS
+CREATE OR REPLACE VIEW v_bi_enrollment_status WITH (security_invoker = on) AS
 SELECT
     status,
     count(*)                                                          AS enrollments,
@@ -1430,7 +1430,7 @@ COMMENT ON VIEW v_bi_enrollment_status IS
 -- §8 — WEEKLY SCHEDULE
 -- =============================================================================
 
-CREATE OR REPLACE VIEW v_bi_weekly_schedule AS
+CREATE OR REPLACE VIEW v_bi_weekly_schedule WITH (security_invoker = on) AS
 SELECT
     g.default_day                                                       AS day,
     count(*) FILTER (WHERE g.default_time_start < '17:00:00')          AS afternoon_groups,
@@ -1462,7 +1462,7 @@ COMMENT ON VIEW v_bi_weekly_schedule IS
 -- KPI SUMMARY — v_bi_kpi_header
 -- Dashboard header strip: revenue, collection %, waitlist, active students
 -- =============================================================================
-CREATE OR REPLACE VIEW v_bi_kpi_header AS
+CREATE OR REPLACE VIEW v_bi_kpi_header WITH (security_invoker = on) AS
 SELECT
     -- Active students
     (SELECT count(*) FROM students WHERE status = 'active' AND deleted_at IS NULL)

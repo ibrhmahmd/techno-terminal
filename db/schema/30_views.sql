@@ -5,7 +5,7 @@
 -- -----------------------------------------------------------------------------
 -- View: active_payments
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW active_payments AS
+CREATE OR REPLACE VIEW active_payments WITH (security_invoker = on) AS
 SELECT id,
     receipt_id,
     student_id,
@@ -26,7 +26,7 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- View: active_students
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW active_students AS
+CREATE OR REPLACE VIEW active_students WITH (security_invoker = on) AS
 SELECT id,
     full_name,
     date_of_birth,
@@ -49,7 +49,7 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- View: deleted_payments
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW deleted_payments AS
+CREATE OR REPLACE VIEW deleted_payments WITH (security_invoker = on) AS
 SELECT id,
     receipt_id,
     student_id,
@@ -70,7 +70,7 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- View: deleted_students
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW deleted_students AS
+CREATE OR REPLACE VIEW deleted_students WITH (security_invoker = on) AS
 SELECT id,
     full_name,
     date_of_birth,
@@ -93,7 +93,7 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- View: v_course_stats
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_course_stats AS
+CREATE OR REPLACE VIEW v_course_stats WITH (security_invoker = on) AS
 SELECT c.id AS course_id,
     c.name AS course_name,
     count(DISTINCT g.id) AS total_groups,
@@ -121,7 +121,7 @@ SELECT c.id AS course_id,
 -- -----------------------------------------------------------------------------
 -- View: v_daily_collections
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_daily_collections AS
+CREATE OR REPLACE VIEW v_daily_collections WITH (security_invoker = on) AS
 SELECT date(r.paid_at) AS collection_date,
     r.payment_method,
     count(*) AS transaction_count,
@@ -138,7 +138,7 @@ SELECT date(r.paid_at) AS collection_date,
 -- -----------------------------------------------------------------------------
 -- View: v_enrollment_attendance
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_enrollment_attendance AS
+CREATE OR REPLACE VIEW v_enrollment_attendance WITH (security_invoker = on) AS
 SELECT enrollment_id,
     count(*) FILTER (WHERE (status = 'present'::text)) AS sessions_attended,
     count(*) FILTER (WHERE (status = 'absent'::text)) AS sessions_missed,
@@ -150,7 +150,7 @@ SELECT enrollment_id,
 -- -----------------------------------------------------------------------------
 -- View: v_enrollment_balance
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_enrollment_balance AS
+CREATE OR REPLACE VIEW v_enrollment_balance WITH (security_invoker = on) AS
 SELECT e.id AS enrollment_id,
     e.student_id,
     e.group_id,
@@ -174,7 +174,7 @@ SELECT e.id AS enrollment_id,
 -- -----------------------------------------------------------------------------
 -- View: v_group_session_count
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_group_session_count AS
+CREATE OR REPLACE VIEW v_group_session_count WITH (security_invoker = on) AS
 SELECT group_id,
     level_number,
     count(*) FILTER (WHERE (is_extra_session = false)) AS regular_sessions,
@@ -186,7 +186,7 @@ SELECT group_id,
 -- -----------------------------------------------------------------------------
 -- View: v_siblings
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_siblings AS
+CREATE OR REPLACE VIEW v_siblings WITH (security_invoker = on) AS
 SELECT sp1.student_id,
     s1.full_name AS student_name,
     sp2.student_id AS sibling_id,
@@ -203,7 +203,7 @@ SELECT sp1.student_id,
 -- -----------------------------------------------------------------------------
 -- View: v_student_activity_timeline
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_student_activity_timeline AS
+CREATE OR REPLACE VIEW v_student_activity_timeline WITH (security_invoker = on) AS
 SELECT sal.id AS activity_id,
     sal.student_id,
     s.full_name AS student_name,
@@ -232,7 +232,7 @@ SELECT sal.id AS activity_id,
 -- -----------------------------------------------------------------------------
 -- View: v_students
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_students AS
+CREATE OR REPLACE VIEW v_students WITH (security_invoker = on) AS
 SELECT s.id,
     s.full_name,
     s.date_of_birth,
@@ -255,7 +255,7 @@ SELECT s.id,
 -- -----------------------------------------------------------------------------
 -- View: v_unpaid_enrollments
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW v_unpaid_enrollments AS
+CREATE OR REPLACE VIEW v_unpaid_enrollments WITH (security_invoker = on) AS
 SELECT e.id AS enrollment_id,
     e.student_id,
     s.full_name AS student_name,
