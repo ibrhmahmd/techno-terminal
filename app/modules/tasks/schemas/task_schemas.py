@@ -182,3 +182,9 @@ class TaskDetailDTO(TaskReadDTO):
     subtasks: list[TaskSubtaskReadDTO] = Field(default_factory=list)
     comments: list[TaskCommentReadDTO] = Field(default_factory=list)
     time_logs: list[TaskTimeLogReadDTO] = Field(default_factory=list)
+
+
+class TaskSpawnResult(BaseModel):
+    """Output DTO for the scheduled recurring-task spawn."""
+    target_date: date
+    spawned: int

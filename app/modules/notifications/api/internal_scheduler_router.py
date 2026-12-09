@@ -9,15 +9,14 @@ Supabase pg_cron + pg_net jobs call these endpoints on a schedule.
 All endpoints require the X-Internal-Trigger-Secret header matching
 settings.internal_trigger_secret. Empty secret is never allowed.
 """
-import hmac
 from datetime import date, timedelta
 from typing import Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 import logfire
 
 from app.modules.notifications.api.deps import get_report_service
-from app.core.config import settings
+from app.api.deps import verify_internal_trigger_secret
 from app.modules.notifications.schemas.report_dto import ReportDeliveryResult
 from app.modules.notifications.services.report_notifications import ReportNotificationService
 from app.shared.datetime_utils import cairo_today
@@ -26,27 +25,6 @@ router = APIRouter(prefix="/internal/reports", tags=["Internal — Scheduled Rep
 
 _DELIVERY_SUCCESS_OUTCOMES = {"delivered", "nothing_to_send", "disabled"}
 _REPORT_DELIVERY_ERROR = "ScheduledReportDeliveryError"
-
-
-def _verify_internal_secret(x_internal_trigger_secret: Optional[str] = Header(default=None)) -> None:
-    """Verify the internal trigger secret header.
-    
-    Returns 401 in ALL cases: missing header, wrong value, or unconfigured secret.
-    Never returns 422.
-    """
-    configured_secret = settings.internal_trigger_secret
-    if not configured_secret:
-        logfire.error("internal_trigger_secret_not_configured")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Internal trigger secret not configured",
-        )
-    if not hmac.compare_digest((x_internal_trigger_secret or "").encode(), configured_secret.encode()):
-        logfire.error("internal_trigger_secret_mismatch")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid internal trigger secret",
-        )
 
 
 def _get_yesterday_cairo() -> date:
@@ -109,7 +87,7 @@ def _scheduled_report_response(result: ReportDeliveryResult) -> JSONResponse:
 @router.post("/daily-report/trigger", summary="Trigger daily business report")
 async def trigger_daily_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
-    _secret_ok: None = Depends(_verify_internal_secret),
+    _secret_ok: None = Depends(verify_internal_trigger_secret),
     svc: ReportNotificationService = Depends(get_report_service),
 ):
     """Trigger the daily business report for a specific reporting period."""
@@ -121,7 +99,7 @@ async def trigger_daily_report(
 @router.post("/weekly-report/trigger", summary="Trigger weekly business report")
 async def trigger_weekly_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
-    _secret_ok: None = Depends(_verify_internal_secret),
+    _secret_ok: None = Depends(verify_internal_trigger_secret),
     svc: ReportNotificationService = Depends(get_report_service),
 ):
     """Trigger the weekly business report for a specific reporting period."""
@@ -133,7 +111,7 @@ async def trigger_weekly_report(
 @router.post("/monthly-report/trigger", summary="Trigger monthly business report")
 async def trigger_monthly_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
-    _secret_ok: None = Depends(_verify_internal_secret),
+    _secret_ok: None = Depends(verify_internal_trigger_secret),
     svc: ReportNotificationService = Depends(get_report_service),
 ):
     """Trigger the monthly business report for a specific reporting period."""

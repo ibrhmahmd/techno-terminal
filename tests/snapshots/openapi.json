@@ -2880,6 +2880,38 @@
         "title": "ApiResponse[TaskDetailDTO]",
         "type": "object"
       },
+      "ApiResponse_TaskSpawnResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskSpawnResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "success": {
+            "default": true,
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "title": "ApiResponse[TaskSpawnResult]",
+        "type": "object"
+      },
       "ApiResponse_TaskSubtaskReadDTO_": {
         "properties": {
           "data": {
@@ -15030,6 +15062,26 @@
           "updated_at"
         ],
         "title": "TaskReadDTO",
+        "type": "object"
+      },
+      "TaskSpawnResult": {
+        "description": "Output DTO for the scheduled recurring-task spawn.",
+        "properties": {
+          "spawned": {
+            "title": "Spawned",
+            "type": "integer"
+          },
+          "target_date": {
+            "format": "date",
+            "title": "Target Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_date",
+          "spawned"
+        ],
+        "title": "TaskSpawnResult",
         "type": "object"
       },
       "TaskSubtaskReadDTO": {
@@ -28128,6 +28180,75 @@
         "tags": [
           "HR",
           "HR"
+        ]
+      }
+    },
+    "/api/v1/internal/tasks/spawn": {
+      "post": {
+        "description": "Create today's child tasks from active recurring templates.",
+        "operationId": "spawn_recurring_tasks_api_v1_internal_tasks_spawn_post",
+        "parameters": [
+          {
+            "description": "Day to spawn for (defaults to today in Cairo)",
+            "in": "query",
+            "name": "target_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Day to spawn for (defaults to today in Cairo)",
+              "title": "Target Date"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-internal-trigger-secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Internal-Trigger-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TaskSpawnResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Spawn recurring tasks",
+        "tags": [
+          "Internal \u2014 Scheduled Jobs"
         ]
       }
     },

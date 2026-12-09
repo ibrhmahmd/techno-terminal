@@ -98,8 +98,8 @@ Rules that hold everywhere:
 ### Router Registration Order
 `group_directory_router` MUST register before `groups_router` — `/{group_id}` shadows `/enriched`. The router lives in `app/modules/academics/api/` and `app/api/main.py` registers it first.
 
-### Lifespan Starts Background Tasks
-`app/api/main.py` lifespan starts only the tasks scheduler (`app/modules/tasks/scheduler.py`). `TestClient(app)` used as a context manager triggers lifespan, so it runs during tests too. Scheduled reports have no in-process scheduler: an external cron calls `/internal/reports/*` (`app/modules/notifications/api/internal_scheduler_router.py`), guarded by the `X-Internal-Trigger-Secret` header ↔ `settings.internal_trigger_secret` (an empty secret is always rejected).
+### Scheduled Jobs (pg_cron)
+There is no in-process scheduler and `create_app()` has no lifespan. Supabase pg_cron + pg_net call `POST /api/v1/internal/tasks/spawn` (`app/modules/tasks/api/internal_router.py`, idempotent per Cairo day) and `/api/v1/internal/reports/*` (`app/modules/notifications/api/internal_scheduler_router.py`). Both are guarded by the `X-Internal-Trigger-Secret` header ↔ `settings.internal_trigger_secret` (`verify_internal_trigger_secret` in `app/api/deps.py`; an empty secret is always rejected). Setup script and order: `db/cron/` (applied by hand per environment, not a migration).
 
 ### Staging-only E2E purge (#218)
 `POST /api/v1/internal/e2e/purge?run_id=` (header `X-E2E-Purge-Secret`) hard-deletes the UI E2E suite's data: rows named `e2e-` (or `e2e-<run_id>-`) and everything linked to them, in one transaction, returning counts per table. The route is registered by `create_app()` only when `APP_ENVIRONMENT=staging` (404 elsewhere), and the handler refuses with 403 `ForbiddenError` unless that holds AND the project ref in `DATABASE_URL` equals `STAGING_PROJECT_REF`; a missing, wrong or unconfigured (empty) `E2E_PURGE_SECRET` gives 401. All three env vars default to empty and are set only on the staging deployment. The use case is `finance/services/e2e_purge_service.py` (ADR-0006); each module deletes its own tables through its `*E2EPurgeService` (ADR-0004).
