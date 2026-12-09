@@ -28,8 +28,8 @@ from app.modules.tasks.schemas.task_schemas import (
     TaskCommentReadDTO,
     CreateTaskTimeLogInput,
     TaskTimeLogReadDTO,
+    TaskSpawnResult,
 )
-from app.modules.tasks.scheduler import start_task_scheduler
 from app.modules.tasks.services.task_service import TaskService
 
 __all__ = [
@@ -42,7 +42,6 @@ __all__ = [
     "TaskRecurrencePattern",
     "TaskNotifier",
     "TaskService",
-    "start_task_scheduler",
     "CreateTaskInput",
     "UpdateTaskInput",
     "TaskReadDTO",
@@ -54,4 +53,5 @@ __all__ = [
     "TaskCommentReadDTO",
     "CreateTaskTimeLogInput",
     "TaskTimeLogReadDTO",
+    "TaskSpawnResult",
 ]

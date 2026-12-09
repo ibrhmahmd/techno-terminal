@@ -1,6 +1,4 @@
-import asyncio
 import logging
-from contextlib import asynccontextmanager
 
 import logfire
 from fastapi import FastAPI
@@ -88,7 +86,7 @@ from app.modules.analytics.api import (
 )
 from app.modules.finance.api import e2e_purge_router, receipt_router, finance_router, reporting_router, student_payments_router, competition_fees_router
 from app.modules.auth.api import admin_auth_router
-from app.modules.tasks.api import router as tasks_router
+from app.modules.tasks.api import internal_router as tasks_internal_router, router as tasks_router
 from app.modules.audit.api import router as audit_router
 
 
@@ -96,25 +94,10 @@ def create_app() -> FastAPI:
     configure_logging(settings)
     configure_logfire()
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        from app.modules.tasks import TaskService, start_task_scheduler
-
-        task_spawner_task = asyncio.create_task(start_task_scheduler(TaskService))
-        yield
-        task_spawner_task.cancel()
-        try:
-            await asyncio.gather(
-                task_spawner_task, return_exceptions=True
-            )
-        except asyncio.CancelledError:
-            pass
-
     app = FastAPI(
         title="Techno Terminal API",
         description="RESTful backend for the Techno Terminal CRM & Operations System",
         version="1.0.0",
-        lifespan=lifespan,
         docs_url="/api/v1/docs",
         redoc_url="/api/v1/redoc",
         openapi_url="/api/v1/openapi.json",
@@ -189,6 +172,7 @@ def create_app() -> FastAPI:
     app.include_router(hr_router.router, prefix="/api/v1", tags=["HR"])
     # Tasks
     app.include_router(tasks_router, prefix="/api/v1", tags=["Tasks"])
+    app.include_router(tasks_internal_router, prefix="/api/v1")
     # Analytics
     app.include_router(academic_router, prefix="/api/v1", tags=["Analytics — Academic"])
     app.include_router(

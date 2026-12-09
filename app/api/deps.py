@@ -8,12 +8,15 @@ Shared FastAPI dependencies (ADR-0002): everything module-specific lives in
   2. ``get_current_user``: validates the Supabase JWT and loads the local user.
   3. Role guards: ``require_admin``, ``require_system_admin``, ``require_any``.
 """
+import hmac
 import logging
-from typing import Annotated, Generator
+from typing import Annotated, Generator, Optional
 
-from fastapi import Depends, HTTPException, status
+import logfire
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import settings
 from app.db.uow import UnitOfWork, unit_of_work
 from app.core.supabase_clients import get_supabase_anon, get_supabase_admin
 from app.modules.auth import User
@@ -108,3 +111,26 @@ require_system_admin = _require_roles(UserRole.SYSTEM_ADMIN)
 require_staff = _require_roles(UserRole.ADMIN, UserRole.SYSTEM_ADMIN, UserRole.INSTRUCTOR)
 # Any valid, active, authenticated user.
 require_any = get_current_user
+
+
+def verify_internal_trigger_secret(
+    x_internal_trigger_secret: Optional[str] = Header(default=None),
+) -> None:
+    """Verify the internal trigger secret header (pg_cron callers).
+
+    Returns 401 in ALL cases: missing header, wrong value, or unconfigured secret.
+    Never returns 422.
+    """
+    configured_secret = settings.internal_trigger_secret
+    if not configured_secret:
+        logfire.error("internal_trigger_secret_not_configured")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Internal trigger secret not configured",
+        )
+    if not hmac.compare_digest((x_internal_trigger_secret or "").encode(), configured_secret.encode()):
+        logfire.error("internal_trigger_secret_mismatch")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid internal trigger secret",
+        )
