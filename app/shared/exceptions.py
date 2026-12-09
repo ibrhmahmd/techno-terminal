@@ -130,3 +130,12 @@ class ForbiddenError(AppError):
     Example:
         raise ForbiddenError("Access denied. Admin or team coach required.")
     """
+
+
+class ServiceUnavailableError(AppError):
+    """
+    An upstream service (e.g. Supabase Auth) is unreachable or timing out.
+
+    Example:
+        raise ServiceUnavailableError("The login service is busy. Please try again in a minute.")
+    """

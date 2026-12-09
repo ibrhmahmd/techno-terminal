@@ -14,6 +14,7 @@ from app.shared.exceptions import (
     ConflictError,
     AuthError,
     ForbiddenError,
+    ServiceUnavailableError,
 )
 
 logger = logging.getLogger("api.access")
@@ -91,6 +92,14 @@ def register_exception_handlers(app):
         return JSONResponse(
             status_code=403,
             content={"success": False, "error": "ForbiddenError", "message": exc.message},
+        )
+
+    @app.exception_handler(ServiceUnavailableError)
+    async def service_unavailable_exception_handler(request: Request, exc: ServiceUnavailableError):
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "error": "ServiceUnavailableError", "message": exc.message},
+            headers={"Retry-After": "60"},
         )
 
     @app.exception_handler(StarletteHTTPException)
