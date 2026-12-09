@@ -2392,7 +2392,7 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.47,<0.0.48" },
     { name = "sqlparse", specifier = ">=0.5.0" },
     { name = "streamlit", marker = "extra == 'dashboard'", specifier = ">=1.32.0" },
-    { name = "supabase", specifier = ">=2.0.0" },
+    { name = "supabase", specifier = ">=2.0.0,<3" },
     { name = "twilio" },
     { name = "uvicorn", specifier = ">=0.20.0" },
 ]
