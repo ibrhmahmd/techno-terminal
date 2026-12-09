@@ -19,11 +19,16 @@ def failures(monkeypatch):
     return calls
 
 
-def _supabase_raising(monkeypatch, exc):
-    def sign_in(_credentials):
-        raise exc
+class _FailingAuth:
+    def __init__(self, exc):
+        self.exc = exc
 
-    fake = SimpleNamespace(auth=SimpleNamespace(sign_in_with_password=sign_in))
+    def sign_in_with_password(self, _credentials):
+        raise self.exc
+
+
+def _supabase_raising(monkeypatch, exc):
+    fake = SimpleNamespace(auth=_FailingAuth(exc))
     monkeypatch.setattr(auth_router, "get_supabase_anon", lambda: fake)
 
 
