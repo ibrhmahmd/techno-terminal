@@ -80,6 +80,9 @@ def get_engine():
                     pool_timeout=30,
                     pool_pre_ping=True,
                     pool_recycle=240,
+                    # Reuse the most recent connection so a few stay warm and the rest age out,
+                    # instead of round-robin checkouts hitting expired ones (each reconnect = a pooler auth, #295).
+                    pool_use_lifo=True,
                     connect_args={
                         "keepalives": 1,
                         "keepalives_idle": 30,
