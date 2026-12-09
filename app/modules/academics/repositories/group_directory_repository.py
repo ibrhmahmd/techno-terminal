@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.modules.academics.models import Group
 from app.modules.academics.schemas.group_schemas import EnrichedGroupDTO
 from app.modules.academics.schemas.group_directory_schemas import GroupFilterDTO
+from app.modules.academics.schemas.group_details_schemas import TransferCandidateDTO
 from app.modules.academics.constants import (
     GROUP_STATUS_ACTIVE, INSTRUCTOR_PLACEHOLDER,
     ENROLLMENT_STATUS_ACTIVE,
@@ -120,18 +121,22 @@ def get_enriched_groups_by_date(session: Session, target_date: str) -> list[Enri
 
 def get_transfer_options(
     session: Session, exclude_group_id: int
-) -> Sequence[Group]:
-    """Returns active groups excluding the specified group (for transfer options)."""
-    stmt = select(Group).where(
-        Group.status == GROUP_STATUS_ACTIVE,
-        Group.id != exclude_group_id
-    )
-    return session.exec(stmt).all()
-
-
-
-
-
+) -> list[TransferCandidateDTO]:
+    """Active groups excluding the given one, with course name and active-enrollment count at the group's level."""
+    stmt = text(f"""
+        SELECT g.id AS group_id, g.name AS group_name, c.name AS course_name,
+               g.max_capacity, COUNT(e.id) AS enrolled_count
+        FROM groups g
+        LEFT JOIN courses c ON c.id = g.course_id
+        LEFT JOIN enrollments e ON e.group_id = g.id
+            AND e.level_number = g.level_number
+            AND e.status = '{ENROLLMENT_STATUS_ACTIVE}'
+        WHERE g.status = '{GROUP_STATUS_ACTIVE}' AND g.id != :exclude_group_id
+        GROUP BY g.id, c.name
+        ORDER BY g.id
+    """)
+    rows = session.execute(stmt, {"exclude_group_id": exclude_group_id}).mappings().all()
+    return [TransferCandidateDTO(**row) for row in rows]
 
 
 def filter_groups_query(

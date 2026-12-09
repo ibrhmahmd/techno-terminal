@@ -318,6 +318,15 @@ class LevelWithEnrollmentsDTO(BaseModel):
     summary: LevelEnrollmentSummaryDTO
 
 
+class TransferCandidateDTO(BaseModel):
+    """Active group a student could move to, with its current active-enrollment count."""
+    group_id: int
+    group_name: str
+    course_name: str | None = None
+    max_capacity: int | None = None
+    enrolled_count: int
+
+
 class TransferOptionDTO(BaseModel):
     """Available group for student transfer."""
     group_id: int

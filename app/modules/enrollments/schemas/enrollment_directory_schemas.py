@@ -25,6 +25,11 @@ class GroupDisplayNamesDTO(BaseModel):
     instructor_name: str | None = None
 
 
+class GroupDisplayNamesEntryDTO(GroupDisplayNamesDTO):
+    """Display names tagged with their group id (batch repository result)."""
+    group_id: int
+
+
 class EnrollmentBalanceDTO(BaseModel):
     """Enrollment balance snapshot read from the v_enrollment_balance view.
 

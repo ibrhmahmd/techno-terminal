@@ -39,7 +39,7 @@ def test_live_queries_hide_deleted_student(uow):
         return {
             "level_roster": any(r.student_id == sid for r in details.get_roster_for_group_level(group.id, 1)),
             "group_enrollments": any(r.student_id == sid for r in details.get_enrollments_by_group_with_students(group.id)),
-            "dash_roster": any(r.student_id == sid for r in dash.get_roster_for_group_level(group.id, 1)),
+            "dash_roster": any(r.student_id == sid for r in dash.get_rosters_for_group_levels({group.id: 1})),
             "progress": any(r.student_id == sid for r in proj),
             "top_debtors": any(r.student_id == sid for r in fin.get_top_debtors(1000)),
             "unpaid": any(i.student_id == sid for i in PaymentRepository(s).get_unpaid_enrollments(group_id=group.id).items),
