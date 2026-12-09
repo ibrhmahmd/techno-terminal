@@ -15,6 +15,9 @@ All tokens are issued by Supabase. Use "Authorize" in Swagger UI with:
 
 import logging
 
+import httpx
+from supabase_auth.errors import AuthRetryableError
+
 from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -37,7 +40,7 @@ from app.modules.auth.api.schemas import (
 )
 
 from app.core.supabase_clients import get_supabase_anon
-from app.shared.exceptions import ForbiddenError
+from app.shared.exceptions import ForbiddenError, ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +68,10 @@ def login(
         )
         if not res.session:
             raise HTTPException(status_code=401, detail="Invalid credentials")
+    except (httpx.TransportError, AuthRetryableError) as exc:
+        # Supabase Auth unreachable or timing out: not a failed credential check (#312).
+        logger.warning("Supabase sign-in unavailable: %s", exc)
+        raise ServiceUnavailableError("The login service is busy. Please try again in a minute.")
     except Exception:
         ip_address = request.client.host if request.client else "Unknown"
         user_agent = request.headers.get("user-agent", "Unknown")
