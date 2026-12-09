@@ -1,7 +1,7 @@
 import json
 import logging
 import logging.handlers
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     supabase_url: str
     supabase_anon_key: str
     supabase_service_role_key: Optional[str] = None
+    # "local": verify access tokens against the Supabase JWKS; "remote": ask Supabase per request.
+    auth_verify_mode: Literal["local", "remote"] = "local"
 
     twilio_account_sid: str
     twilio_auth_token: str 
