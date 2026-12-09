@@ -6,6 +6,7 @@
 CREATE OR REPLACE FUNCTION public.normalize_team_fields()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path = public
 AS $function$
 BEGIN
     NEW.category := TRIM(NEW.category);
@@ -49,6 +50,7 @@ $function$;
 CREATE OR REPLACE FUNCTION public.update_waiting_since()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path = public
 AS $function$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -71,10 +73,16 @@ $function$;
 CREATE OR REPLACE FUNCTION public.tf_set_updated_at()
  RETURNS trigger
  LANGUAGE plpgsql
-AS $function$
-BEGIN
-    NEW.updated_at = CURRENT_TIMESTAMP;
-    RETURN NEW;
-END;
+ SET search_path = public
+AS $function$
+
+BEGIN
+
+    NEW.updated_at = CURRENT_TIMESTAMP;
+
+    RETURN NEW;
+
+END;
+
 $function$;
 

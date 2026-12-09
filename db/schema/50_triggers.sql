@@ -32,3 +32,14 @@ CREATE TRIGGER trg_enrollment_level_history_updated_at BEFORE UPDATE ON public.e
 DROP TRIGGER IF EXISTS normalize_team_fields_trigger ON teams;
 CREATE TRIGGER normalize_team_fields_trigger BEFORE INSERT OR UPDATE ON public.teams FOR EACH ROW EXECUTE FUNCTION normalize_team_fields();
 
+
+-- Event trigger: auto-enable RLS on new public tables (exists on Supabase; guarded so re-runs are safe)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_event_trigger WHERE evtname = 'ensure_rls') THEN
+        CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
+            WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+            EXECUTE FUNCTION public.rls_auto_enable();
+    END IF;
+END
+$$;
