@@ -22,7 +22,7 @@ from app.modules.analytics.schemas.dashboard_schemas import (
     InstructorInfoDTO,
     SessionWithAttendanceDTO,
     AttendanceRecordDTO,
-    StudentRosterDTO,
+    GroupRosterEntryDTO,
 )
 
 
@@ -274,49 +274,51 @@ class DashboardRepository:
         return attendance
 
 
-    def get_roster_for_group_level(
-        self, group_id: int, 
-        level_number: int
-    ) -> list[StudentRosterDTO]:
+    def get_rosters_for_group_levels(
+        self, group_levels: dict[int, int]
+    ) -> list[GroupRosterEntryDTO]:
         """
-        Query 5: Fetch active enrollments with student details and calculated billing status.
-    
+        Query 5: Fetch active enrollments with student details and calculated billing status
+        for every (group_id -> level_number) pair in one round trip.
+
         Balance formula: (amount_due - discount_applied) - total_payments
         billing_status: 'due' if balance > 0 else 'paid'
-    
-        Returns list of StudentRosterDTO ordered by student name.
+
+        Returns entries ordered by student name (each group's entries keep that order).
         """
+        if not group_levels:
+            return []
         stmt = text("""
-            SELECT 
+            SELECT
+                e.group_id,
                 s.id AS student_id,
                 s.full_name AS student_name,
                 s.gender,
-                e.amount_due,
-                COALESCE(e.discount_applied, 0) AS discount_applied,
-                COALESCE(p.total_paid, 0) AS total_paid,
                 (COALESCE(e.amount_due, 0) - COALESCE(e.discount_applied, 0) - COALESCE(p.total_paid, 0)) AS balance
-            FROM enrollments e
+            FROM unnest(CAST(:group_ids AS int[]), CAST(:levels AS int[])) AS gl(group_id, level_number)
+            JOIN enrollments e ON e.group_id = gl.group_id AND e.level_number = gl.level_number
             JOIN students s ON e.student_id = s.id
-            LEFT JOIN (
-                SELECT enrollment_id, SUM(amount) as total_paid
+            LEFT JOIN LATERAL (
+                SELECT SUM(amount) AS total_paid
                 FROM payments
-                WHERE deleted_at IS NULL
-                GROUP BY enrollment_id
-            ) p ON e.id = p.enrollment_id
-            WHERE e.group_id = :group_id
-                AND e.level_number = :level_number
-                AND e.status = 'active'
+                WHERE enrollment_id = e.id AND deleted_at IS NULL
+            ) p ON TRUE
+            WHERE e.status = 'active'
                 AND s.deleted_at IS NULL
             ORDER BY s.full_name
         """)
-    
-        rows = self._session.execute(stmt, {"group_id": group_id, "level_number": level_number}).all()
-    
-        result: list[StudentRosterDTO] = []
+
+        rows = self._session.execute(
+            stmt,
+            {"group_ids": list(group_levels), "levels": list(group_levels.values())},
+        ).all()
+
+        result: list[GroupRosterEntryDTO] = []
         for row in rows:
             mapping = row._mapping
             balance = float(mapping['balance'] or 0)
-            result.append(StudentRosterDTO(
+            result.append(GroupRosterEntryDTO(
+                group_id=mapping['group_id'],
                 student_id=mapping['student_id'],
                 student_name=mapping['student_name'],
                 gender=mapping['gender'] or 'male',

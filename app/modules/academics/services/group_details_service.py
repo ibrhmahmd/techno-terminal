@@ -561,24 +561,14 @@ class GroupDetailsService:
         # Build transfer options DTOs
         transfer_dtos = []
         for t in transfer_options_data:
-            course = session.get(Course, t.course_id) if t.course_id else None
-            course_name = course.name if course else "Unknown"
-            # Calculate available slots
-            enrolled_count_stmt = select(func.count(Enrollment.id)).where(
-                Enrollment.group_id == t.id,
-                Enrollment.level_number == t.level_number,
-                Enrollment.status == ENROLLMENT_STATUS_ACTIVE
-            )
-            enrolled_count = session.exec(enrolled_count_stmt).first() or 0
-            available_slots = (t.max_capacity or 15) - enrolled_count
-                
+            available_slots = (t.max_capacity or 15) - t.enrolled_count
             transfer_dtos.append(TransferOptionDTO(
-                group_id=t.id,
-                group_name=t.name,
-                course_name=course_name,
+                group_id=t.group_id,
+                group_name=t.group_name,
+                course_name=t.course_name or "Unknown",
                 available_slots=max(0, available_slots),
             ))
-            
+
         return GroupEnrollmentsResponseDTO(
             group_id=group_id,
             generated_at=utc_now().isoformat(),

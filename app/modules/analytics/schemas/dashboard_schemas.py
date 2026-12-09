@@ -116,6 +116,11 @@ class StudentRosterDTO(BaseModel):
     balance: float  # -1 = unknown (instructors)
 
 
+class GroupRosterEntryDTO(StudentRosterDTO):
+    """Roster entry tagged with its group (repository result; not serialized to the API)."""
+    group_id: int
+
+
 class CurrentLevelDTO(BaseModel):
     """Current level data with all sessions for that level."""
     level_number: int

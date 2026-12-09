@@ -7,6 +7,7 @@ Orchestrates the 4-query repository pattern to build the daily overview
 response with lookup tables and nested session/attendance data.
 """
 
+from collections import defaultdict
 from datetime import date
 from app.db.uow import UnitOfWork
 from app.shared.datetime_utils import utc_now
@@ -20,6 +21,7 @@ from app.modules.analytics.schemas.dashboard_schemas import (
     TodaySessionDTO,
     SessionWithAttendanceDTO,
     AttendanceRecordDTO,
+    StudentRosterDTO,
 )
 
 
@@ -137,6 +139,15 @@ class DashboardService:
                     
                 sessions_by_group[group_id].append(session)
             
+        # Query 5: rosters for every group that has level sessions, in one round trip
+        rosters_by_group: dict[int, list[StudentRosterDTO]] = defaultdict(list)
+        for entry in self._repo.get_rosters_for_group_levels(
+            {gid: groups_lookup[gid].current_level for gid in sessions_by_group if gid in groups_lookup}
+        ):
+            rosters_by_group[entry.group_id].append(
+                StudentRosterDTO(**entry.model_dump(exclude={"group_id"}))
+            )
+
         # Build scheduled_groups
         scheduled_groups: list[ScheduledGroupDTO] = []
         for group_id in groups_lookup.keys():
@@ -146,8 +157,7 @@ class DashboardService:
             if level_sessions:
                 group_info = groups_lookup[group_id]
                     
-                # Query 5: Get roster for this group/level
-                roster = self._repo.get_roster_for_group_level(group_id, group_info.current_level)
+                roster = rosters_by_group[group_id]
                 if instructor_only:
                     roster = [r.model_copy(update={"billing_status": None, "balance": -1}) for r in roster]
                     
