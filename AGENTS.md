@@ -15,7 +15,7 @@ Supabase Auth, 12 business modules, plain-SQL migrations. Python `>=3.11,<3.13` 
 `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`,
 `GMAIL_SENDER_ADDRESS`, `GMAIL_APP_PASSWORD`.
 
-Optional PDF/receipt settings in `app/core/config.py`. `FRONTEND_BASE_URL` (the UI origin, e.g. `https://app.example.com`) is needed for invite emails: without it, `POST /admin/users/invite` creates the invite but sends no link (#148). `NOTIFICATION_ALLOWLIST` (comma-separated emails/phones): when set, email and WhatsApp go only to listed contacts and every other send is logged as suppressed (#290); set on staging to the owner's address, unset in production.
+Optional: `AUTH_VERIFY_MODE` (`local` default, or `remote`; see Auth Flow). Optional PDF/receipt settings in `app/core/config.py`. `FRONTEND_BASE_URL` (the UI origin, e.g. `https://app.example.com`) is needed for invite emails: without it, `POST /admin/users/invite` creates the invite but sends no link (#148). `NOTIFICATION_ALLOWLIST` (comma-separated emails/phones): when set, email and WhatsApp go only to listed contacts and every other send is logged as suppressed (#290); set on staging to the owner's address, unset in production.
 
 ## Commands
 
@@ -71,7 +71,7 @@ Rules that hold everywhere:
 
 ## Auth Flow
 
-1. `Authorization: Bearer <jwt>` → `get_current_user()` validates via Supabase (`get_supabase_anon()`).
+1. `Authorization: Bearer <jwt>` → `get_current_user()` (a plain `def`, run in the threadpool) verifies the token locally against the Supabase JWKS (`app/core/jwt_verify.py`: ES256/RS256, `aud=authenticated`, `iss={SUPABASE_URL}/auth/v1`, signature, `exp`). Trade-off: a session ended only on the Supabase side stays valid until the token expires (~1 h). `AUTH_VERIFY_MODE=remote` restores the per-request `get_supabase_anon().auth.get_user()` call (default `local`).
 2. Maps to local `User` via `lookup_user_by_supabase_uid()` (facade function that opens a short UoW).
 3. Role comes from the **local `users.role` column** (JWT only proves identity). Role guards in `app/api/deps.py`: `require_admin` (`admin` + `system_admin`), `require_system_admin`, `require_any` (alias for `get_current_user`).
 

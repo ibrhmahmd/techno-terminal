@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
 from app.db.uow import UnitOfWork, unit_of_work
+from app.core.jwt_verify import signed_with_project_key, verify_supabase_jwt
 from app.core.supabase_clients import get_supabase_anon, get_supabase_admin
 from app.modules.auth import User
 from app.modules.auth.constants import UserRole
@@ -41,31 +42,37 @@ def get_uow() -> Generator[UnitOfWork, None, None]:
 UoW = Annotated[UnitOfWork, Depends(get_uow, scope="function")]
 
 
-async def get_current_user(
+def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
 ) -> User:
     """
-    Validates the Bearer JWT with Supabase and returns the mapped local User.
+    Validates the Bearer JWT (locally via JWKS, or with Supabase when
+    AUTH_VERIFY_MODE=remote) and returns the mapped local User.
+    Plain ``def`` so FastAPI runs the blocking verify and DB lookup in the threadpool.
     Raises 401 for missing/invalid tokens, 403 for inactive accounts.
     """
     token = credentials.credentials
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials with Supabase",
+        detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
     try:
-        supabase = get_supabase_anon()
-        auth_response = supabase.auth.get_user(token)
-        if not auth_response or not auth_response.user:
-            raise credentials_exception
-        supabase_uid = auth_response.user.id
+        # Local only for JWKS-signed tokens; anything else (e.g. a legacy HS256
+        # project) falls back to asking Supabase, so it is never trusted unverified.
+        if settings.auth_verify_mode == "remote" or not signed_with_project_key(token):
+            auth_response = get_supabase_anon().auth.get_user(token)
+            if not auth_response or not auth_response.user:
+                raise credentials_exception
+            supabase_uid = auth_response.user.id
+        else:
+            supabase_uid = verify_supabase_jwt(token)
 
     except HTTPException:
         raise
     except Exception as e:
-        logger.warning("Supabase JWT validation failed: %s", type(e).__name__)
+        logger.warning("JWT validation failed: %s", type(e).__name__)
         raise credentials_exception
 
     from app.modules.auth import lookup_user_by_supabase_uid
