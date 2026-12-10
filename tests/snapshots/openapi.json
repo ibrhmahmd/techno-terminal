@@ -2176,6 +2176,38 @@
         "title": "ApiResponse[NoneType]",
         "type": "object"
       },
+      "ApiResponse_NotificationLogDTO_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationLogDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "success": {
+            "default": true,
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "title": "ApiResponse[NotificationLogDTO]",
+        "type": "object"
+      },
       "ApiResponse_ParentPublic_": {
         "properties": {
           "data": {
@@ -9655,6 +9687,17 @@
           "recipient_type": {
             "title": "Recipient Type",
             "type": "string"
+          },
+          "retry_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Count"
           },
           "sent_at": {
             "anyOf": [
@@ -29348,6 +29391,53 @@
           }
         ],
         "summary": "Get parent logs",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/logs/{log_id}/retry": {
+      "post": {
+        "operationId": "retry_log_api_v1_notifications_logs__log_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "log_id",
+            "required": true,
+            "schema": {
+              "title": "Log Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_NotificationLogDTO_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry a failed notification",
         "tags": [
           "Notifications"
         ]

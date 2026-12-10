@@ -115,6 +115,16 @@ class NotificationRepository:
         self._session.refresh(log)
         return log
 
+    def get_log(self, log_id: int, for_update: bool = False) -> Optional[NotificationLog]:
+        return self._session.get(NotificationLog, log_id, with_for_update=for_update)
+
+    def mark_log_retrying(self, log: NotificationLog) -> None:
+        log.status = "PENDING"
+        log.error_message = None
+        log.retry_count = (log.retry_count or 0) + 1
+        self._session.add(log)
+        self._session.flush()
+
     def update_log_status(
         self,
         log_id: int,

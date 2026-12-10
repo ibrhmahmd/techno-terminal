@@ -25,3 +25,4 @@ class NotificationLog(SQLModel, table=True):
     sent_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     report_period_start: Optional[date] = None
+    retry_count: Optional[int] = Field(default=0, description="Manual retries of a failed send (#332)")

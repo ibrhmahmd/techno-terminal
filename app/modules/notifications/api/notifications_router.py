@@ -9,12 +9,14 @@ from app.modules.notifications.api.deps import (
     get_log_service,
     get_payment_notification_service,
     get_report_service,
+    get_retry_service,
 )
 from app.api.schemas.common import ApiResponse, PaginatedResponse
 from app.modules.notifications.api.schemas.report_request import DailyReportRequest, WeeklyReportRequest, MonthlyReportRequest
 from app.modules.auth.models import User
 from app.modules.notifications.services.alert_notifications import AlertNotificationService
 from app.modules.notifications.services.notification_log_service import NotificationLogService
+from app.modules.notifications.services.notification_retry_service import NotificationRetryService
 from app.modules.notifications.services.payment_notifications import PaymentNotificationService
 from app.modules.notifications.services.report_notifications import ReportNotificationService
 from app.modules.notifications.schemas.send_request import SendAbsenceRequest
@@ -116,6 +118,15 @@ def get_parent_logs(
 ):
     logs = svc.get_parent_logs(parent_id, limit=limit, offset=offset)
     return ApiResponse(data=[NotificationLogDTO.model_validate(log) for log in logs])
+
+@router.post("/logs/{log_id}/retry", response_model=ApiResponse[NotificationLogDTO], summary="Retry a failed notification")
+async def retry_log(
+    log_id: int,
+    _user: User = Depends(require_admin),
+    svc: NotificationRetryService = Depends(get_retry_service),
+):
+    return ApiResponse(data=await svc.retry_log(log_id), message="Notification retried")
+
 
 def _resolve_report_date(target_date: Optional[date]) -> date:
     report_date = target_date or cairo_today()

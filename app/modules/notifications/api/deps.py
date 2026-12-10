@@ -16,6 +16,7 @@ from app.modules.notifications.services.alert_notifications import AlertNotifica
 from app.modules.notifications.services.competition_notifications import CompetitionNotificationService
 from app.modules.notifications.services.enrollment_notifications import EnrollmentNotificationService
 from app.modules.notifications.services.notification_log_service import NotificationLogService
+from app.modules.notifications.services.notification_retry_service import NotificationRetryService
 from app.modules.notifications.services.payment_notifications import PaymentNotificationService
 from app.modules.notifications.services.report_notifications import ReportNotificationService
 from app.modules.notifications.services.task_notifications import TaskNotificationService
@@ -34,6 +35,10 @@ def get_template_service(repo: NotificationRepository = Depends(get_notification
 
 def get_log_service(repo: NotificationRepository = Depends(get_notification_repository)) -> NotificationLogService:
     return NotificationLogService(repo)
+
+
+def get_retry_service(repo: NotificationRepository = Depends(get_notification_repository)) -> NotificationRetryService:
+    return NotificationRetryService(repo)
 
 
 def get_report_service(repo: NotificationRepository = Depends(get_notification_repository)) -> ReportNotificationService:
