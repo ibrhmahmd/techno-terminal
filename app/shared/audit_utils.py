@@ -3,6 +3,8 @@ Helpers for consistent created_at / updated_at / created_by stamping (D4).
 """
 from __future__ import annotations
 
+from sqlalchemy import inspect
+
 from app.shared.datetime_utils import utc_now
 
 
@@ -18,6 +20,14 @@ def apply_create_audit(obj: object, *, user_id: int | None = None) -> None:
 
 
 def apply_update_audit(obj: object) -> None:
-    """Bump updated_at on mutable rows when the model exposes it."""
-    if hasattr(obj, "updated_at"):
-        obj.updated_at = utc_now()
+    """Bump updated_at on mutable rows when the model exposes it.
+
+    Call it after setting the new values. A loaded row whose values did not change keeps
+    its updated_at, so the flush writes no UPDATE at all (#294).
+    """
+    if not hasattr(obj, "updated_at"):
+        return
+    state = inspect(obj, raiseerr=False)
+    if state is not None and state.persistent and not state.session.is_modified(obj, include_collections=False):
+        return
+    obj.updated_at = utc_now()
