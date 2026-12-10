@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import date
 from typing import TYPE_CHECKING, Any, List, Optional
 from sqlmodel import select
 from app.db.uow import UnitOfWork
@@ -14,7 +13,7 @@ from app.modules.enrollments.schemas.enrollment_lifecycle_schemas import (
     LevelProgressionResult,
 )
 from app.shared.exceptions import NotFoundError
-from app.shared.datetime_utils import utc_now
+from app.shared.datetime_utils import cairo_today, utc_now
 
 if TYPE_CHECKING:
     from app.modules.academics import ProgressLevelDTO
@@ -146,7 +145,7 @@ class EnrollmentLifecycleService:
                 amount_due=new_amount_due,
                 discount_applied=discount,
                 status="active",
-                enrolled_at=date.today(),
+                enrolled_at=cairo_today(),
             )
             session.add(new_enrollment)
             session.flush()

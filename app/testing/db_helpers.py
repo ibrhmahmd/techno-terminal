@@ -5,6 +5,7 @@ Comprehensive factories covering all 10 business modules.
 from sqlmodel import Session
 from typing import Optional
 from datetime import date, time, datetime, timedelta
+from app.shared.datetime_utils import cairo_today
 import time as _time
 import uuid
 
@@ -224,7 +225,7 @@ def create_test_session(
 ):
     from app.modules.academics.models.session_models import CourseSession
     if session_date is None:
-        session_date = date.today() + timedelta(days=session_number * 7)
+        session_date = cairo_today() + timedelta(days=session_number * 7)
     if start_time is None:
         start_time = time(14, 0)
     if end_time is None:
@@ -263,8 +264,7 @@ def create_test_enrollment(
     transferred_from: Optional[int] = None,
 ):
     from app.modules.enrollments.models.enrollment_models import Enrollment
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc)
+    from app.shared.datetime_utils import utc_now
     enrollment = Enrollment(
         student_id=student_id,
         group_id=group_id,
@@ -275,8 +275,8 @@ def create_test_enrollment(
         notes=notes,
         created_by=created_by,
         transferred_from=transferred_from,
-        enrolled_at=now.date(),
-        created_at=now,
+        enrolled_at=cairo_today(),
+        created_at=utc_now(),
     )
     session.add(enrollment)
     session.commit()
@@ -325,7 +325,7 @@ def create_test_competition(
     if name is None:
         name = _unique("Comp")
     if competition_date is None:
-        competition_date = date.today() + timedelta(days=90)
+        competition_date = cairo_today() + timedelta(days=90)
     comp = Competition(
         name=name,
         edition_year=edition_year,

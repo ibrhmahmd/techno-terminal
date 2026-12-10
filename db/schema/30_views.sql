@@ -122,7 +122,7 @@ SELECT c.id AS course_id,
 -- View: v_daily_collections
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_daily_collections WITH (security_invoker = on) AS
-SELECT date(r.paid_at) AS collection_date,
+SELECT (r.paid_at AT TIME ZONE 'Africa/Cairo')::date AS collection_date,
     r.payment_method,
     count(*) AS transaction_count,
     COALESCE(sum(p.amount) FILTER (WHERE (p.transaction_type = ANY (ARRAY['payment'::text, 'charge'::text]))), (0)::numeric) AS collected_amount,
@@ -131,9 +131,9 @@ SELECT date(r.paid_at) AS collection_date,
     (COALESCE(sum(p.amount) FILTER (WHERE (p.transaction_type = ANY (ARRAY['payment'::text, 'charge'::text]))), (0)::numeric) - COALESCE(sum(p.amount) FILTER (WHERE (p.transaction_type = 'refund'::text)), (0)::numeric)) AS net_collection
    FROM (receipts r
      JOIN payments p ON (((p.receipt_id = r.id) AND (p.deleted_at IS NULL))))
-  WHERE (r.paid_at >= (CURRENT_DATE - '30 days'::interval))
-  GROUP BY (date(r.paid_at)), r.payment_method
-  ORDER BY (date(r.paid_at)) DESC, COALESCE(sum(p.amount) FILTER (WHERE (p.transaction_type = ANY (ARRAY['payment'::text, 'charge'::text]))), (0)::numeric) DESC;
+  WHERE (r.paid_at >= ((((now() AT TIME ZONE 'Africa/Cairo')::date) - 30)::timestamp AT TIME ZONE 'Africa/Cairo'))
+  GROUP BY ((r.paid_at AT TIME ZONE 'Africa/Cairo')::date), r.payment_method
+  ORDER BY ((r.paid_at AT TIME ZONE 'Africa/Cairo')::date) DESC, COALESCE(sum(p.amount) FILTER (WHERE (p.transaction_type = ANY (ARRAY['payment'::text, 'charge'::text]))), (0)::numeric) DESC;
 
 -- -----------------------------------------------------------------------------
 -- View: v_enrollment_attendance

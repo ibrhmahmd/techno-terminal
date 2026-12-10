@@ -9,7 +9,7 @@ GroupLifecycleService for compound operations.
 
 Auth: GET = require_any, mutations = require_admin.
 """
-from datetime import date
+from app.shared.datetime_utils import cairo_today
 
 from fastapi import APIRouter, Depends, Query
 
@@ -181,7 +181,7 @@ def generate_level_sessions(
     data = GenerateLevelSessionsInput(
         group_id=group_id,
         level_number=body.level_number,
-        start_date=body.start_date or date.today(),
+        start_date=body.start_date or cairo_today(),
     )
     sessions = svc.generate_level_sessions(data)
     return ApiResponse(

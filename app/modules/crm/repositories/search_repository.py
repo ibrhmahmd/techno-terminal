@@ -1,6 +1,7 @@
 from typing import List, Literal
 from collections import defaultdict
 from datetime import date, timedelta
+from app.shared.datetime_utils import cairo_today
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -15,7 +16,6 @@ from app.modules.crm.schemas import (
 )
 from app.modules.crm.schemas.waiting_list import WaitingListStudentDTO
 from app.modules.crm.validators.student_validator import StudentValidator
-from app.shared.datetime_utils import cairo_today
 from app.modules.crm.schemas.student_schemas import StudentStatusSummaryDTO
 
 
