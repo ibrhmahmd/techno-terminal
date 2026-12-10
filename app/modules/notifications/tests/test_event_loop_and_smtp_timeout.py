@@ -105,3 +105,33 @@ def test_receipt_pdf_is_built_in_a_thread_after_the_session_closes(db_session, m
     pdf.assert_called_once()
     attachments = service._dispatch.call_args.kwargs["attachments"]
     assert attachments[0][1] == b"%PDF stub"
+
+
+@pytest.mark.anyio
+async def test_handler_and_dispatch_db_work_runs_off_the_loop(monkeypatch):
+    """#320: a handler's reads and _dispatch's log writes run in threads, not on the loop."""
+    import threading
+    from app.modules.notifications.services.competition_notifications import CompetitionNotificationService
+    from app.modules.notifications.services.base_notification_service import BaseNotificationService
+
+    loop_thread = threading.get_ident()
+    seen: list[int] = []
+    template = Mock(is_active=True, subject="s", body="b", id=1)
+
+    def record(*_a, **_k):
+        seen.append(threading.get_ident())
+        return template
+
+    monkeypatch.setattr(BaseNotificationService, "_get_template_by_name", record)
+    monkeypatch.setattr(BaseNotificationService, "_resolve_notification_recipients",
+                        lambda *a, **k: [("owner@example.com", 1, "EMPLOYEE")])
+    monkeypatch.setattr(BaseNotificationService, "_get_student_name", record)
+    monkeypatch.setattr(BaseNotificationService, "_create_log", record)
+    monkeypatch.setattr(BaseNotificationService, "_update_log", record)
+    service = CompetitionNotificationService(Mock())
+    service._email = MockEmailDispatcher()
+
+    await service._process_placement(1, 2, "Team", "Comp", 1, None)
+
+    assert len(seen) == 4  # template, student name, create log, update log
+    assert loop_thread not in seen

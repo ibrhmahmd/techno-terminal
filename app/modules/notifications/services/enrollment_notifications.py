@@ -4,13 +4,14 @@ app/modules/notifications/services/enrollment_notifications.py
 Enrollment notification handlers.
 Kept simple: one public method per notification type.
 """
+import asyncio
 import logging
 from datetime import datetime
 from app.shared.datetime_utils import CAIRO_TZ
 from typing import Optional
 from fastapi import BackgroundTasks
 
-from app.modules.notifications.services.base_notification_service import BaseNotificationService
+from app.modules.notifications.services.base_notification_service import BaseNotificationService, PreparedNotification
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.auth.models.auth_models import User
 from app.modules.hr.models.employee_models import Employee
@@ -106,6 +107,13 @@ class EnrollmentNotificationService(BaseNotificationService):
     
     async def _process_created(self, student_id: int, enrollment_id: int, 
                                group_id: int, level_number: int) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_created, student_id, enrollment_id, group_id, level_number)
+        )
+
+    def _prepare_created(self, student_id: int, enrollment_id: int, 
+                               group_id: int, level_number: int) -> Optional[PreparedNotification]:
         
         template = self._get_template_by_name("enrollment_confirmation")
         if not template or not template.is_active:
@@ -158,13 +166,19 @@ class EnrollmentNotificationService(BaseNotificationService):
             "time": datetime.now(CAIRO_TZ).strftime("%I:%M %p"),
         }
         
-        # Send to all enabled recipients
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
             
     async def _process_updated(self, student_id: int, enrollment_id: int,
                                group_id: int, changes_summary: str,
                                performed_by: Optional[int] = None) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_updated, student_id, enrollment_id, group_id, changes_summary, performed_by)
+        )
+
+    def _prepare_updated(self, student_id: int, enrollment_id: int,
+                               group_id: int, changes_summary: str,
+                               performed_by: Optional[int] = None) -> Optional[PreparedNotification]:
         template = self._get_template_by_name("enrollment_updated")
         if not template or not template.is_active:
             logger.warning("enrollment_updated template not found or inactive — skipping")
@@ -194,13 +208,19 @@ class EnrollmentNotificationService(BaseNotificationService):
             "time": datetime.now(CAIRO_TZ).strftime("%I:%M %p"),
         }
         
-        # Send to all enabled recipients
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
     
     async def _process_dropped(self, student_id: int, enrollment_id: int,
                                 group_id: int, reason: Optional[str],
                                 dropped_by: Optional[int]) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_dropped, student_id, enrollment_id, group_id, reason, dropped_by)
+        )
+
+    def _prepare_dropped(self, student_id: int, enrollment_id: int,
+                                group_id: int, reason: Optional[str],
+                                dropped_by: Optional[int]) -> Optional[PreparedNotification]:
         template = self._get_template_by_name("enrollment_dropped")
         if not template or not template.is_active:
             logger.warning("enrollment_dropped template not found or inactive — skipping")
@@ -230,13 +250,19 @@ class EnrollmentNotificationService(BaseNotificationService):
             "time": datetime.now(CAIRO_TZ).strftime("%I:%M %p"),
         }
         
-        # Send to all enabled recipients
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
     
     async def _process_transferred(self, student_id: int, from_enrollment_id: int,
                                     to_enrollment_id: int, from_group_id: int,
                                     to_group_id: int, transferred_by: Optional[int]) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_transferred, student_id, from_enrollment_id, to_enrollment_id, from_group_id, to_group_id, transferred_by)
+        )
+
+    def _prepare_transferred(self, student_id: int, from_enrollment_id: int,
+                                    to_enrollment_id: int, from_group_id: int,
+                                    to_group_id: int, transferred_by: Optional[int]) -> Optional[PreparedNotification]:
         template = self._get_template_by_name("enrollment_transferred")
         if not template or not template.is_active:
             logger.warning("enrollment_transferred template not found or inactive — skipping")
@@ -267,9 +293,7 @@ class EnrollmentNotificationService(BaseNotificationService):
             "time": datetime.now(CAIRO_TZ).strftime("%I:%M %p"),
         }
         
-        # Send to all enabled recipients
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
     
     # ── Helpers ───────────────────────────────────────────────────────────
     # Inherited from BaseNotificationService:
