@@ -6,6 +6,7 @@ Scheduled report notifications for employees.
 from datetime import date, timedelta
 from app.shared.datetime_utils import cairo_today
 from typing import Optional
+import asyncio
 import logging
 
 from app.modules.notifications.services.base_notification_service import BaseNotificationService
@@ -30,6 +31,8 @@ from app.shared.exceptions import NotFoundError
 
 logger = logging.getLogger(__name__)
 
+_Prepared = ReportDeliveryResult | tuple[NotificationTemplate, list, date, dict, Optional[list]]
+
 
 class ReportNotificationService(BaseNotificationService):
     """Handles: daily, weekly, monthly business reports."""
@@ -46,13 +49,8 @@ class ReportNotificationService(BaseNotificationService):
     
     # ── Scheduled Report Methods ─────────────────────────────────────────
     
-    async def send_daily_report(
-        self,
-        target_date: Optional[date] = None,
-        *,
-        force: bool = False,
-    ) -> ReportDeliveryResult:
-        """Daily business summary to all admins."""
+    def _prepare_daily_report(self, target_date: Optional[date]) -> _Prepared:
+        """Blocking half of the daily report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
         template = self._get_template_by_name("daily_report")
         if not template:
@@ -90,22 +88,10 @@ class ReportNotificationService(BaseNotificationService):
             filename = f"daily_report_{report_date.strftime('%Y-%m-%d')}.pdf"
             attachments = [(filename, pdf_bytes, "application/pdf")]
 
-        return await self._deliver_report(
-            template,
-            recipients,
-            report_date,
-            variables,
-            attachments=attachments,
-            force=force,
-        )
+        return template, recipients, report_date, variables, attachments
     
-    async def send_weekly_report(
-        self,
-        target_date: Optional[date] = None,
-        *,
-        force: bool = False,
-    ) -> ReportDeliveryResult:
-        """Weekly business summary to all admins."""
+    def _prepare_weekly_report(self, target_date: Optional[date]) -> _Prepared:
+        """Blocking half of the weekly report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
         period_start = report_date - timedelta(days=report_date.weekday())
         template = self._get_template_by_name("weekly_report")
@@ -147,21 +133,10 @@ class ReportNotificationService(BaseNotificationService):
             "dropped_enrollments": aggregates.dropped_enrollments,
         }
 
-        return await self._deliver_report(
-            template,
-            recipients,
-            period_start,
-            variables,
-            force=force,
-        )
+        return template, recipients, period_start, variables, None
 
-    async def send_monthly_report(
-        self,
-        target_date: Optional[date] = None,
-        *,
-        force: bool = False,
-    ) -> ReportDeliveryResult:
-        """Monthly business summary to all admins."""
+    def _prepare_monthly_report(self, target_date: Optional[date]) -> _Prepared:
+        """Blocking half of the monthly report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
         period_start = report_date.replace(day=1)
         template = self._get_template_by_name("monthly_report")
@@ -204,12 +179,44 @@ class ReportNotificationService(BaseNotificationService):
             "revenue_breakdown": aggregates.revenue_breakdown,
         }
         
+        return template, recipients, period_start, variables, None
+
+    async def send_daily_report(
+        self,
+        target_date: Optional[date] = None,
+        *,
+        force: bool = False,
+    ) -> ReportDeliveryResult:
+        """Daily business summary to all admins."""
+        return await self._run_report(self._prepare_daily_report, target_date, force)
+
+    async def send_weekly_report(
+        self,
+        target_date: Optional[date] = None,
+        *,
+        force: bool = False,
+    ) -> ReportDeliveryResult:
+        """Weekly business summary to all admins."""
+        return await self._run_report(self._prepare_weekly_report, target_date, force)
+
+    async def send_monthly_report(
+        self,
+        target_date: Optional[date] = None,
+        *,
+        force: bool = False,
+    ) -> ReportDeliveryResult:
+        """Monthly business summary to all admins."""
+        return await self._run_report(self._prepare_monthly_report, target_date, force)
+
+    async def _run_report(self, prepare, target_date: Optional[date], force: bool) -> ReportDeliveryResult:
+        # DB reads and the reportlab PDF are blocking: keep them off the event loop.
+        prepared = await asyncio.to_thread(prepare, target_date)
+        if isinstance(prepared, ReportDeliveryResult):
+            return prepared
+        template, recipients, period_start, variables, attachments = prepared
         return await self._deliver_report(
-            template,
-            recipients,
-            period_start,
-            variables,
-            force=force,
+            template, recipients, period_start, variables,
+            attachments=attachments, force=force,
         )
 
     async def _deliver_report(
@@ -256,7 +263,8 @@ class ReportNotificationService(BaseNotificationService):
                     _record_error(f"Delivery failed for {contact}")
                 continue
 
-            log_id = self._ledger.claim(
+            log_id = await asyncio.to_thread(
+                self._ledger.claim,
                 template_id=template.id,
                 period_start=period_start,
                 recipient_type=recipient_type,
@@ -275,11 +283,11 @@ class ReportNotificationService(BaseNotificationService):
                 success, error = False, str(send_error)
 
             if success:
-                self._ledger.mark(log_id, "SENT", None)
+                await asyncio.to_thread(self._ledger.mark, log_id, "SENT", None)
                 sent += 1
             else:
                 error_message = error or f"Delivery failed for {contact}"
-                self._ledger.mark(log_id, "FAILED", error_message)
+                await asyncio.to_thread(self._ledger.mark, log_id, "FAILED", error_message)
                 failed += 1
                 _record_error(error_message)
 
