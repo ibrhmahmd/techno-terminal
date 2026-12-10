@@ -149,11 +149,6 @@ class RefundService:
         """Internal: Decrement competition fee amount_paid when refunding."""
         # Imported here, not at module level: competitions' model package
         # registers finance's models on import (circular otherwise).
-        from app.modules.competitions.models.team_models import TeamMember
+        from app.modules.competitions import TeamFeeService
 
-        member = self._uow.session.get(TeamMember, team_member_id)
-        if member:
-            member.amount_paid = max(
-                0.0, float(member.amount_paid) - float(refunded_amount)
-            )
-            self._uow.session.add(member)
+        TeamFeeService(self._uow).record_refund(team_member_id, float(refunded_amount))

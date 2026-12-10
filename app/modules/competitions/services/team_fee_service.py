@@ -16,3 +16,7 @@ class TeamFeeService:
     def record_payment(self, team_member_id: int, amount: float) -> None:
         """Increment ``amount_paid`` for a team member (no commit)."""
         self._teams.record_payment(team_member_id, amount)
+
+    def record_refund(self, team_member_id: int, amount: float) -> None:
+        """Decrement ``amount_paid`` for a team member, floored at 0 (no commit)."""
+        self._teams.record_refund(team_member_id, amount)
