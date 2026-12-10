@@ -141,10 +141,6 @@ class ReceiptService:
             )
             payment_ids.append(payment.id)
 
-            # Handle competition payment linking
-            if line.payment_type == "competition" and line.team_member_id:
-                self._link_competition_payment(line.team_member_id, payment.id)
-
             processed_lines.append(
                 ReceiptLineItemDTO(
                     id=payment.id,
@@ -380,13 +376,3 @@ class ReceiptService:
             )
 
         return enhanced
-
-    def _link_competition_payment(self, team_member_id: int, payment_id: int) -> None:
-        """Internal: Link payment to team member for competition fees.
-
-        NOTE: The TeamMember model no longer has fee_paid/payment_id fields
-        (removed in migration 054). The link is now via payments.team_member_id FK.
-        The competition module manages amount_paid via its own record_payment().
-        This method is kept as a no-op for backward compatibility.
-        """
-        pass
