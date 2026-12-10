@@ -412,10 +412,10 @@ class ReportNotificationService(BaseNotificationService):
                 </table>
             </div>"""
         else:
-            debtors_section = """
+            debtors_section = f"""
             <div class="section-default" style="background: #f8f9ff; padding: 20px 32px;">
                 <h3 class="section-title" style="font-family: 'Space Grotesk', Arial, sans-serif; font-size: 15px; font-weight: 600; color: #0b1c30; margin: 0 0 8px 0;">Session 3 Alert — Yesterday</h3>
-                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #ffffff;">No unpaid students in yesterday's session 3 groups.</p>
+                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #ffffff;">{"Data unavailable." if "today_unpaid" in aggregates.unavailable_sections else "No unpaid students in yesterday's session 3 groups."}</p>
             </div>"""
 
         # ── Cumulative Unpaid Students (3+ Sessions) ────────────────────
@@ -439,10 +439,10 @@ class ReportNotificationService(BaseNotificationService):
                 </table>
             </div>"""
         else:
-            cumulative_debtors_section = """
+            cumulative_debtors_section = f"""
             <div class="section-white" style="background: #ffffff; padding: 20px 32px;">
                 <h3 class="section-title" style="font-family: 'Space Grotesk', Arial, sans-serif; font-size: 15px; font-weight: 600; color: #9a3412; margin: 0 0 8px 0;">Ongoing Debtors (3+ Sessions Attended)</h3>
-                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #f8f9ff;">No students with 3+ sessions currently have unpaid balances.</p>
+                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #f8f9ff;">{"Data unavailable." if "cumulative_unpaid" in aggregates.unavailable_sections else "No students with 3+ sessions currently have unpaid balances."}</p>
             </div>"""
 
         # ── Tomorrow Preview Section ──────────────────────────────────────
@@ -478,10 +478,10 @@ class ReportNotificationService(BaseNotificationService):
                 {unpaid_section}
             </div>"""
         else:
-            tomorrow_preview_section = """
+            tomorrow_preview_section = f"""
             <div class="section-white" style="background: #ffffff; padding: 20px 32px;">
                 <h3 class="section-title" style="font-family: 'Space Grotesk', Arial, sans-serif; font-size: 15px; font-weight: 600; color: #0b1c30; margin: 0 0 8px 0;">Tomorrow&#39;s Preview</h3>
-                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #ffffff;">No sessions scheduled tomorrow.</p>
+                <p class="empty-state" style="color: #9ca3af; font-style: italic; font-size: 13px; text-align: center; padding: 16px; background: #ffffff;">{"Data unavailable." if "tomorrow_preview" in aggregates.unavailable_sections else "No sessions scheduled tomorrow."}</p>
             </div>"""
 
         # ── Payment Breakdown (merged & grouped) ─────────────────────────
@@ -651,25 +651,29 @@ class ReportNotificationService(BaseNotificationService):
             repo = ReportsRepository(uow.session)
             aggregates = repo.get_daily_aggregates(target_date)
 
-            # Fetch session-3 unpaid attendees (yesterday alert)
+            # Each section runs in a SAVEPOINT so one failure cannot abort the later ones.
             try:
-                aggregates.today_unpaid_attendees = repo.fetch_session3_unpaid(target_date)
+                with uow.session.begin_nested():
+                    aggregates.today_unpaid_attendees = repo.fetch_session3_unpaid(target_date)
             except Exception as e:
                 logger.warning(f"Could not fetch session-3 unpaid attendees: {e}")
                 aggregates.today_unpaid_attendees = []
+                aggregates.unavailable_sections.append("today_unpaid")
 
-            # Fetch cumulative 3+ sessions unpaid attendees
             try:
-                aggregates.cumulative_unpaid_debtors = repo.fetch_cumulative_unpaid(target_date)
+                with uow.session.begin_nested():
+                    aggregates.cumulative_unpaid_debtors = repo.fetch_cumulative_unpaid(target_date)
             except Exception as e:
                 logger.warning(f"Could not fetch cumulative unpaid attendees: {e}")
                 aggregates.cumulative_unpaid_debtors = []
+                aggregates.unavailable_sections.append("cumulative_unpaid")
 
-            # Fetch tomorrow preview via repo
             try:
-                aggregates.tomorrow_preview = repo.fetch_tomorrow_preview(target_date)
+                with uow.session.begin_nested():
+                    aggregates.tomorrow_preview = repo.fetch_tomorrow_preview(target_date)
             except Exception as e:
                 logger.warning(f"Could not fetch tomorrow preview: {e}")
+                aggregates.unavailable_sections.append("tomorrow_preview")
 
             return aggregates
 

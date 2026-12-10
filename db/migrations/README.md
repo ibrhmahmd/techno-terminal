@@ -1,6 +1,6 @@
 # SQL migrations (manual / DBA)
 
-Ordered, hand-written SQL for production-style upgrades. Use when you need explicit review or changes outside Alembic.
+Ordered, hand-written SQL for production-style upgrades. Applied by hand with `psql`: there is no Alembic or other migration runner.
 
 ## Order
 
@@ -28,10 +28,10 @@ The table above stops at `010`. Files `011`–`080` are documented in their own 
 | [082_task_notification_templates_by_name.sql](082_task_notification_templates_by_name.sql) | Inserts the `task_assigned`, `task_status_changed` and `task_comment_added` email templates by `name` when missing (#156). It replaces `078`, which targeted a `code` column the table no longer has. Safe to re-run. Apply it to the staging project, then production; task emails (#153) need it. |
 | [083_user_invite_template.sql](083_user_invite_template.sql) | Inserts the `user_invite` email template by `name` when missing (#148): the invite endpoint emails the registration link with it. Safe to re-run. Apply to the staging project, then production, together with setting `FRONTEND_BASE_URL`. |
 
-## Relationship to Alembic
+## Process
 
-- **Greenfield:** Prefer loading [../schema.sql](../schema.sql), then `alembic stamp head` so Alembic revision matches reality (see [../README.md](../README.md)).
-- **Existing DB:** Apply the numbered `.sql` files here in order, backfill data as documented in each file, then align Alembic history with `alembic stamp <revision>`.
+- **Greenfield:** Load [../schema.sql](../schema.sql); no migrations needed (see [../README.md](../README.md)).
+- **Existing DB:** Apply the numbered `.sql` files here in chronological order (duplicate prefixes exist), backfilling data as documented in each file. Apply to the staging project first, run the gate there, then production.
 
 ## Applying
 
@@ -46,4 +46,5 @@ If a statement fails inside a script wrapped in `BEGIN` … `COMMIT` (e.g. `005_
 | [086_unique_active_session_number.sql](086_unique_active_session_number.sql) | Partial unique index on live `sessions (group_id, level_number, session_number)` (#259). First deletes duplicate scheduled rows with no attendance (keeps the completed one, else the lowest id) and RAISES if any duplicate remains. Deletes data: owner approval first; staging first, then production. |
 | [087_public_schema_lockdown.sql](087_public_schema_lockdown.sql) | Sets `security_invoker` on every public view, enables RLS on every public table, revokes all `anon`/`authenticated` privileges in `public`, pins `search_path` on three trigger functions and adds the `ensure_rls` event trigger when missing. Idempotent, grants nothing. Apply to staging first, then production. |
 | [088_views_cairo_business_day.sql](088_views_cairo_business_day.sql) | Redefines six views (`v_daily_collections`, `v_finance_outstanding_balances`, `v_finance_high_risk_balances`, `v_finance_summary`, `v_bi_current_wait_duration`, `v_bi_kpi_header`) so "today", this-month filters and `v_daily_collections.collection_date` use the Cairo day instead of the UTC day (#173). Same columns, `security_invoker` kept, idempotent. Apply to staging first, then production. |
+| [090_timestamptz_columns.sql](090_timestamptz_columns.sql) | Converts six naive `timestamp` columns to `timestamptz` (`students.waiting_since`, `admin_notification_settings.created_at/updated_at`, `notification_additional_recipients.created_at/updated_at`, `notification_logs.next_retry_at`), reinterpreting stored values as UTC, which matches how the app wrote them (#187). Drops and recreates `active_students` / `deleted_students` (`security_invoker` kept). Idempotent. Apply to staging first, then production. |
 | [091_drop_employees_user_id.sql](091_drop_employees_user_id.sql) | Drops `employees.user_id` (#186): `users.employee_id` is the only employee↔login link. Backfills `users.employee_id` from it where missing, RAISES if the two sides disagree (resolve by hand), then drops the column with its unique constraint, FK and index. Idempotent. Deletes a column: owner approval first; staging first, then production. |

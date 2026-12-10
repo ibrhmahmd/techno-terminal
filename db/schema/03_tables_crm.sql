@@ -18,7 +18,7 @@ CREATE TABLE students (
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     metadata JSONB DEFAULT '{}'::jsonb,
     status STUDENT_STATUS NOT NULL DEFAULT 'active'::student_status,
-    waiting_since TIMESTAMP,
+    waiting_since TIMESTAMPTZ,
     waiting_priority INTEGER,
     waiting_notes TEXT,
     deleted_at TIMESTAMPTZ,
