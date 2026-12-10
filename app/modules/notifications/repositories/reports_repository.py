@@ -1,10 +1,11 @@
 from datetime import date, timedelta
+from html import escape
 from decimal import Decimal
 from itertools import groupby
 import logging
 from typing import List
 
-from sqlalchemy import text
+from sqlalchemy import Date, cast, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select, func
 
@@ -98,10 +99,9 @@ class ReportsRepository:
         return result.present_count, result.absent_count, result.cancelled_count
 
     def _fetch_new_enrollments(self, target_date: date) -> int:
-        stmt = select(func.count()).select_from(Enrollment).where(
-            func.date(func.coalesce(Enrollment.enrolled_at, Enrollment.created_at)) >= target_date,
-            func.date(func.coalesce(Enrollment.enrolled_at, Enrollment.created_at)) < target_date + timedelta(days=1),
-        )
+        # enrolled_at is a DATE; the created_at fallback is the Cairo day, not the UTC one.
+        day = func.coalesce(Enrollment.enrolled_at, cast(func.timezone("Africa/Cairo", Enrollment.created_at), Date))
+        stmt = select(func.count()).select_from(Enrollment).where(day == target_date)
         return self._session.exec(stmt).one() or 0
 
     def _fetch_payments(self, target_date: date) -> tuple[
@@ -604,7 +604,7 @@ class ReportsRepository:
             """), {"start": week_start, "end": week_end}).all()
                 
             if top_groups_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.group_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td></tr>' for r in top_groups_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.group_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td></tr>' for r in top_groups_rows)
                 dto.top_groups = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Group</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Revenue (EGP)</th></tr>{tr}</table>'
             else:
                 dto.top_groups = "<p style='font-size:12px;color:#64748b;'>No revenue generated this week.</p>"
@@ -625,7 +625,7 @@ class ReportsRepository:
             """), {"start": week_start, "end": week_end}).all()
                 
             if course_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.course_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td></tr>' for r in course_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.course_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td></tr>' for r in course_rows)
                 dto.revenue_by_course = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Course</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Revenue (EGP)</th></tr>{tr}</table>'
             else:
                 dto.revenue_by_course = "<p style='font-size:12px;color:#64748b;'>No revenue generated this week.</p>"
@@ -659,7 +659,7 @@ class ReportsRepository:
                 ORDER BY session_count DESC LIMIT 5
             """), {"start": week_start, "end": week_end}).all()
             if inst_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.instructor_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.session_count}</td></tr>' for r in inst_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.instructor_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.session_count}</td></tr>' for r in inst_rows)
                 dto.top_instructors = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Instructor</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Sessions Held</th></tr>{tr}</table>'
             else:
                 dto.top_instructors = "<p style='font-size:12px;color:#64748b;'>No sessions held this week.</p>"
@@ -746,7 +746,7 @@ class ReportsRepository:
             """), {"start": month_start, "end": month_end}).all()
                 
             if course_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.course_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.enrollment_count}</td></tr>' for r in course_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.course_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.enrollment_count}</td></tr>' for r in course_rows)
                 dto.top_courses = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Course</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">New Enrollments</th></tr>{tr}</table>'
             else:
                 dto.top_courses = "<p style='font-size:12px;color:#64748b;'>No new enrollments this month.</p>"
@@ -764,7 +764,7 @@ class ReportsRepository:
             """), {"start": month_start, "end": month_end}).all()
                 
             if type_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-transform:capitalize;">{r.payment_type}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.revenue:,.2f}</td></tr>' for r in type_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-transform:capitalize;">{escape(r.payment_type)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.revenue:,.2f}</td></tr>' for r in type_rows)
                 dto.revenue_breakdown = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Type</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Revenue (EGP)</th></tr>{tr}</table>'
             else:
                 dto.revenue_breakdown = "<p style='font-size:12px;color:#64748b;'>No revenue generated this month.</p>"
@@ -794,7 +794,7 @@ class ReportsRepository:
                 ORDER BY session_count DESC LIMIT 5
             """), {"start": month_start, "end": month_end}).all()
             if inst_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.instructor_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.session_count}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.students_taught}</td></tr>' for r in inst_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.instructor_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.session_count}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{r.students_taught}</td></tr>' for r in inst_rows)
                 dto.top_instructors = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Instructor</th><th style="padding:4px 8px;text-align:center;background:#f8f9ff;">Sessions Held</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Students Taught</th></tr>{tr}</table>'
             else:
                 dto.top_instructors = "<p style='font-size:12px;color:#64748b;'>No sessions held this month.</p>"
@@ -832,7 +832,7 @@ class ReportsRepository:
             cpm_rows = [r for r in cpm_rows if r.revenue > 0 or r.enrollments_count > 0 or r.drops_count > 0]
                 
             if cpm_rows:
-                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{r.course_name}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.enrollments_count}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.drops_count}</td></tr>' for r in cpm_rows)
+                tr = "".join(f'<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">{escape(r.course_name)}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">{float(r.revenue):,.2f}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.enrollments_count}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:center;">{r.drops_count}</td></tr>' for r in cpm_rows)
                 dto.course_performance_matrix = f'<table style="width:100%;font-size:12px;border-collapse:collapse;"><tr><th style="padding:4px 8px;text-align:left;background:#f8f9ff;">Course</th><th style="padding:4px 8px;text-align:right;background:#f8f9ff;">Rev (EGP)</th><th style="padding:4px 8px;text-align:center;background:#f8f9ff;">New</th><th style="padding:4px 8px;text-align:center;background:#f8f9ff;">Drops</th></tr>{tr}</table>'
             else:
                 dto.course_performance_matrix = "<p style='font-size:12px;color:#64748b;'>No course activity this month.</p>"

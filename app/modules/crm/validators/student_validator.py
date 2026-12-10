@@ -1,5 +1,6 @@
 from typing import Optional
 from datetime import date
+from app.shared.datetime_utils import cairo_today
 
 from app.modules.crm.models.student_models import StudentStatus
 from app.shared.exceptions import BusinessRuleError, ValidationError
@@ -34,7 +35,7 @@ class StudentValidator:
         if not dob:
             return None
         dob_d = dob.date() if hasattr(dob, 'date') else dob
-        today = date.today()
+        today = cairo_today()
         age = today.year - dob_d.year
         if (today.month, today.day) < (dob_d.month, dob_d.day):
             age -= 1

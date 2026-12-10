@@ -677,3 +677,68 @@ def test_finance_endpoints_require_auth(client):
     assert client.post("/api/v1/finance/receipts/batch-generate", json={"receipt_ids": []}).status_code == 401
     assert client.get("/api/v1/finance/reports/daily-collections").status_code == 401
     assert client.get("/api/v1/finance/reports/daily-receipts").status_code == 401
+
+
+# ── Cairo business day (#173) ─────────────────────────────────────────────────
+
+from datetime import datetime, timezone  # noqa: E402
+
+from sqlalchemy import text  # noqa: E402
+
+
+@pytest.fixture
+def frozen_midnight_cairo(monkeypatch):
+    """Clock frozen at 2026-10-13 21:30 UTC = 2026-10-14 00:30 Cairo (UTC day != Cairo day)."""
+    instant = datetime(2026, 10, 13, 21, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.shared.datetime_utils.utc_now", lambda: instant)
+    monkeypatch.setattr("app.modules.finance.repositories.receipt_repository.utc_now", lambda: instant)
+    return instant
+
+
+def test_receipt_just_after_cairo_midnight_belongs_to_the_cairo_day(
+    client_with_uow, override_auth, mock_admin_headers, db_session, noop_notifications, frozen_midnight_cairo
+):
+    assert cairo_today().isoformat() == "2026-10-14"
+    _, _, student, enrollment = _seed_enrollment(db_session)
+    payer = f"Payer {_short()}"
+    created = _create_receipt(client_with_uow, mock_admin_headers, student, enrollment, amount=77.0, payer=payer).json()["data"]
+
+    def search(day):
+        r = client_with_uow.get(
+            f"/api/v1/finance/receipts?from_date={day}&to_date={day}&payer_name={payer}", headers=mock_admin_headers
+        )
+        return [x["id"] for x in r.json()["data"]]
+
+    assert search("2026-10-14") == [created["receipt_id"]]
+    assert search("2026-10-13") == []
+    # "today" defaults to the Cairo day
+    col = client_with_uow.get("/api/v1/finance/reports/daily-collections", headers=mock_admin_headers)
+    assert {c["target_date"] for c in col.json()["data"]} == {"2026-10-14"}
+    rec = client_with_uow.get("/api/v1/finance/reports/daily-receipts", headers=mock_admin_headers)
+    assert created["receipt_id"] in [x["receipt_id"] for x in rec.json()["data"]]
+    rec_prev = client_with_uow.get(
+        "/api/v1/finance/reports/daily-receipts?target_date=2026-10-13", headers=mock_admin_headers
+    )
+    assert created["receipt_id"] not in [x["receipt_id"] for x in rec_prev.json()["data"]]
+
+
+def test_daily_collections_view_buckets_by_cairo_day(
+    client_with_uow, override_auth, mock_admin_headers, db_session, noop_notifications, uow
+):
+    _, _, student, enrollment = _seed_enrollment(db_session)
+    created = _create_receipt(client_with_uow, mock_admin_headers, student, enrollment, amount=33.0).json()["data"]
+    # 00:30 Cairo yesterday is the previous UTC day: the view must still say "yesterday" (Cairo).
+    uow.session.execute(
+        text(
+            "UPDATE receipts SET paid_at = (((now() AT TIME ZONE 'Africa/Cairo')::date - 1)::timestamp "
+            "+ interval '30 minutes') AT TIME ZONE 'Africa/Cairo', payment_method = 'cash' WHERE id = :id"
+        ),
+        {"id": created["receipt_id"]},
+    )
+    row = uow.session.execute(
+        text(
+            "SELECT bool_or(collection_date = (now() AT TIME ZONE 'Africa/Cairo')::date - 1) AS ok "
+            "FROM v_daily_collections WHERE collected_amount >= 33 AND collected_amount < 34"
+        )
+    ).one()
+    assert row.ok is True

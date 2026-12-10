@@ -3,7 +3,7 @@ app/modules/academics/services/group_directory_service.py
 ──────────────────────────────────────
 Service class for Group Directory business logic.
 """
-from datetime import date
+from app.shared.datetime_utils import cairo_today
 from app.db.uow import UnitOfWork
 from app.modules.academics.constants import DAY_ORDER
 from app.modules.academics.schemas.group_schemas import EnrichedGroupDTO
@@ -29,7 +29,7 @@ class GroupDirectoryService:
     def get_todays_groups_enriched(self) -> list[EnrichedGroupDTO]:
         """Returns active groups that have at least one session scheduled for today."""
         session = self._uow.session
-        return repo.get_enriched_groups_by_date(session, date.today().isoformat())
+        return repo.get_enriched_groups_by_date(session, cairo_today().isoformat())
 
     def get_enriched_group_by_id(self, group_id: int) -> EnrichedGroupDTO | None:
         session = self._uow.session

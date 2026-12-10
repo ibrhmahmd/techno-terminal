@@ -21,6 +21,7 @@ from app.modules.academics.services.session_planning import create_sessions_in_s
 from app.modules.academics.constants import (
     SESSION_STATUS_CANCELLED, SESSION_STATUS_SCHEDULED,
 )
+from app.modules.academics.models.group_level_models import GroupLevel
 from app.modules.attendance.models.attendance_models import Attendance
 
 import app.modules.academics.repositories.session_repository as repo
@@ -152,6 +153,33 @@ class SessionService:
                 raise BusinessRuleError(
                     f"Instructor with id={cs.actual_instructor_id} does not exist."
                 )
+        apply_update_audit(cs)
+        self._uow.session.add(cs)
+        self._uow.commit()
+        self._uow.session.refresh(cs)
+        return cs
+
+    def mark_substitute_instructor(self, session_id: int, instructor_id: int) -> CourseSession:
+        """Record who actually taught a session; naming the regular instructor undoes the substitution."""
+        cs = repo.get_session_by_id(self._uow.session, session_id)
+        if not cs:
+            raise NotFoundError(f"Session {session_id} not found.")
+        emp = self._uow.session.get(Employee, instructor_id)
+        if not emp or emp.deleted_at is not None:
+            raise NotFoundError(f"Instructor {instructor_id} not found.")
+        if not emp.is_active:
+            raise BusinessRuleError(f"Instructor {instructor_id} is not active.")
+        if cs.status == SESSION_STATUS_CANCELLED:
+            raise BusinessRuleError(f"Session {session_id} is cancelled.")
+
+        level = self._uow.session.get(GroupLevel, cs.group_level_id) if cs.group_level_id else None
+        regular_id = level.instructor_id if level and level.instructor_id else None
+        if regular_id is None:
+            group = self._repo_group.get_group_by_id(cs.group_id)
+            regular_id = group.instructor_id if group else None
+
+        cs.actual_instructor_id = instructor_id
+        cs.is_substitute = instructor_id != regular_id
         apply_update_audit(cs)
         self._uow.session.add(cs)
         self._uow.commit()

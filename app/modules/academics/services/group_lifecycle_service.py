@@ -4,7 +4,6 @@ app/modules/academics/services/group_lifecycle_service.py
 Orchestration service for complex group workflows.
 Coordinates group, level, and session work for a group's lifecycle.
 """
-from datetime import date
 
 from sqlmodel import select, delete
 
@@ -29,7 +28,7 @@ from app.modules.academics.schemas.group_lifecycle_schemas import (
 )
 from app.modules.academics.schemas.group_schemas import ScheduleGroupInput as CreateGroupDTO
 from app.shared.time_helpers import next_weekday, fmt_12h
-from app.shared.datetime_utils import utc_now
+from app.shared.datetime_utils import cairo_today, utc_now
 from app.modules.enrollments.models.enrollment_models import Enrollment
 from app.modules.attendance.models.attendance_models import Attendance
 from app.modules.crm.models.activity_models import StudentActivityLog
@@ -106,8 +105,8 @@ class GroupLifecycleService:
         start_date = data.start_date
         if not start_date:
             start_date = (
-                next_weekday(date.today(), group.default_day)
-                if group.default_day else date.today()
+                next_weekday(cairo_today(), group.default_day)
+                if group.default_day else cairo_today()
             )
 
         # Phase 4: Generate sessions
@@ -240,7 +239,7 @@ class GroupLifecycleService:
             group=group,
             sessions_count=course.sessions_per_level,
             start_date=data.session_start_date or (
-                next_weekday(date.today(), group.default_day) if group.default_day else date.today()
+                next_weekday(cairo_today(), group.default_day) if group.default_day else cairo_today()
             ),
             level_number=new_level_number,
             group_level_id=new_level.id,

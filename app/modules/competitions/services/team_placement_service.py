@@ -1,4 +1,4 @@
-from datetime import date
+from app.shared.datetime_utils import cairo_today
 from typing import Optional
 from app.db.uow import UnitOfWork
 from app.shared.exceptions import NotFoundError, BusinessRuleError
@@ -31,11 +31,11 @@ class TeamPlacementService(TeamServiceBase):
 
         comp = self._comps.get_competition(team.competition_id)
         if comp and comp.competition_date:
-            if comp.competition_date > date.today():
+            if comp.competition_date > cairo_today():
                 raise BusinessRuleError(
                     "Cannot set placement before competition date."
                 )
-            if (date.today() - comp.competition_date).days > 30:
+            if (cairo_today() - comp.competition_date).days > 30:
                 raise BusinessRuleError(
                     "Placement recording window closed. Placements must be "
                     "recorded within 30 days of the competition date."

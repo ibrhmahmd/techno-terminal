@@ -1,6 +1,7 @@
 from typing import List, Literal
 from collections import defaultdict
 from datetime import date, timedelta
+from app.shared.datetime_utils import cairo_today
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -353,24 +354,32 @@ class SearchRepository:
         Filter students based on multiple criteria using optimized raw SQL with CTEs.
         """
         # Calculate date of birth bounds for age filtering
-        today = date.today()
+        today = cairo_today()
+
+        def years_ago(n: int) -> date:
+            try:
+                return today.replace(year=today.year - n)
+            except ValueError:  # Feb 29 in a non-leap target year
+                return today.replace(year=today.year - n, day=28)
+
         max_dob = None
         min_dob = None
         if filters.min_age is not None:
-            max_dob = date(today.year - filters.min_age, today.month, today.day)
+            max_dob = years_ago(filters.min_age)
         if filters.max_age is not None:
-            min_dob = date(today.year - filters.max_age - 1, today.month, today.day) + timedelta(days=1)
+            min_dob = years_ago(filters.max_age + 1) + timedelta(days=1)
 
         # Build CTEs dynamically
         ctes = [
             """student_enrollments AS (
                 SELECT
                     e.student_id,
-                    COUNT(*) as current_enrollment_count,
+                    COUNT(*) FILTER (WHERE e.status = 'active') as current_enrollment_count,
                     ARRAY_AGG(DISTINCT g.course_id) FILTER (WHERE g.course_id IS NOT NULL) as course_ids,
-                    SUM(COALESCE(e.amount_due, 0)) as total_due
+                    COALESCE(SUM(vb.amount_remaining) FILTER (WHERE e.status = 'active'), 0) as total_due
                 FROM enrollments e
                 LEFT JOIN groups g ON g.id = e.group_id
+                LEFT JOIN v_enrollment_balance vb ON vb.enrollment_id = e.id
                 GROUP BY e.student_id
             )""",
             """active_enrollment_details AS (
@@ -429,7 +438,8 @@ class SearchRepository:
                 ae.group_name as current_group_name,
                 ae.default_day as group_default_day,
                 ae.instructor_id,
-                ae.instructor_name
+                ae.instructor_name,
+                COUNT(*) OVER () AS total_count
             FROM students s
             LEFT JOIN student_enrollments se ON se.student_id = s.id
             LEFT JOIN active_enrollment_details ae ON ae.student_id = s.id
@@ -505,9 +515,11 @@ class SearchRepository:
             )""")
 
         where_sql = " AND ".join(where_clauses)
-        sql = text(f"{cte_sql}\n{select_sql}\nWHERE {where_sql}\nORDER BY s.id")
+        sql = text(f"{cte_sql}\n{select_sql}\nWHERE {where_sql}\nORDER BY s.id\nLIMIT :limit OFFSET :skip")
 
         params = {
+            "limit": filters.limit,
+            "skip": filters.skip,
             "min_age": filters.min_age,
             "max_dob": max_dob,
             "max_age": filters.max_age,
@@ -535,11 +547,10 @@ class SearchRepository:
         if filters.activity_search_term:
             params["activity_pattern"] = f"%{filters.activity_search_term}%"
 
-        result = self._session.exec(sql, params=params)
+        rows = self._session.exec(sql, params=params).mappings().all()
 
-        # Build result items
         students = []
-        for row in result.mappings():
+        for row in rows:
             age = StudentValidator.compute_age(row.date_of_birth)
 
             enrolled_courses = list(row.enrolled_courses) if row.enrolled_courses else []
@@ -562,12 +573,17 @@ class SearchRepository:
                 has_unpaid_balance=bool(row.has_unpaid_balance),
             ))
 
-        # Apply pagination
-        total = len(students)
-        paginated = students[filters.skip : filters.skip + filters.limit]
+        # The window count rides on every row; a page past the end has none, so re-ask for page one.
+        if rows:
+            total = rows[0].total_count
+        elif filters.skip:
+            first = self._session.exec(sql, params={**params, "skip": 0, "limit": 1}).mappings().first()
+            total = first.total_count if first else 0
+        else:
+            total = 0
 
         return StudentFilterResultDTO(
-            students=paginated,
+            students=students,
             total=total,
             skip=filters.skip,
             limit=filters.limit,

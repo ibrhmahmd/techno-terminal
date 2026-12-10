@@ -37,7 +37,7 @@ CREATE TABLE notification_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     report_period_start DATE,
     retry_count INTEGER DEFAULT 0,
-    next_retry_at TIMESTAMP,
+    next_retry_at TIMESTAMPTZ,
     CONSTRAINT notification_logs_channel_check CHECK ((channel = ANY (ARRAY['WHATSAPP'::text, 'EMAIL'::text]))),
     CONSTRAINT notification_logs_recipient_type_check CHECK ((recipient_type = ANY (ARRAY['PARENT'::text, 'EMPLOYEE'::text, 'ADDITIONAL'::text]))),
     CONSTRAINT notification_logs_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'SENT'::text, 'FAILED'::text]))),
@@ -55,8 +55,8 @@ CREATE TABLE notification_additional_recipients (
     notification_types VARCHAR[],
     label VARCHAR(100),
     is_active BOOLEAN DEFAULT true,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT notification_additional_recipients_admin_id_email_key UNIQUE (admin_id, email),
     CONSTRAINT notification_additional_recipients_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -67,8 +67,8 @@ CREATE TABLE admin_notification_settings (
     notification_type VARCHAR(50) NOT NULL,
     is_enabled BOOLEAN DEFAULT true,
     channel VARCHAR(20) DEFAULT 'EMAIL'::character varying,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT admin_notification_settings_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT admin_notification_settings_admin_id_notification_type_key UNIQUE (admin_id, notification_type)
 );

@@ -558,7 +558,6 @@ class TestSessionEndpoints:
         assert response.status_code == 200
         assert response.json()["success"] is True
 
-    @pytest.mark.xfail(strict=True, reason="#66 SessionService missing mark_substitute_instructor method")
     def test_substitute_instructor(self, client, mock_admin_headers, override_auth, db_session):
         course, group, level, sessions = self._create_bundle(db_session)
         instructor = create_test_employee(db_session, full_name=_unique("Sub"))
@@ -623,7 +622,6 @@ class TestSessionEndpoints:
         )
         assert response.status_code == 404
 
-    @pytest.mark.xfail(strict=True, reason="#66 SessionService missing mark_substitute_instructor method")
     def test_substitute_instructor_not_found(self, client, mock_admin_headers, override_auth, db_session):
         course, group, level, sessions = self._create_bundle(db_session)
         s = sessions[0]
