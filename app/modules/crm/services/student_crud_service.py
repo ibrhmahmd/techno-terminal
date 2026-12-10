@@ -266,6 +266,24 @@ class StudentCrudService:
                 ))
         return siblings
     
+    def _require_student_and_parent(self, student_id: int, parent_id: int) -> None:
+        if not self._students.get_by_id(student_id):
+            raise NotFoundError(f"Student with ID {student_id} not found.")
+        if not self._parents.get_by_id(parent_id):
+            raise NotFoundError(f"Parent with ID {parent_id} not found.")
+
+    def link_parent(self, student_id: int, parent_id: int) -> None:
+        """Link an existing parent to a student; linking twice is a no-op."""
+        self._require_student_and_parent(student_id, parent_id)
+        self._students.link_parent_if_absent(student_id, parent_id)
+        self._uow.commit()
+
+    def unlink_parent(self, student_id: int, parent_id: int) -> None:
+        """Remove a parent link; unlinking a pair that is not linked is a no-op."""
+        self._require_student_and_parent(student_id, parent_id)
+        self._students.unlink_parent(student_id, parent_id)
+        self._uow.commit()
+
     def get_student_parents(self, student_id: int) -> List["StudentParent"]:
         """Get all parent links for a student."""
         return list(self._students.get_student_parents(student_id))

@@ -329,6 +329,36 @@ def get_student_parents(
     return ApiResponse(data=parents)
 
 
+@router.post(
+    "/students/{student_id}/parents/{parent_id}",
+    response_model=ApiResponse[None],
+    summary="Link a parent to a student (idempotent)",
+)
+def link_student_parent(
+    student_id: int,
+    parent_id: int,
+    _user: User = Depends(require_admin),
+    svc: StudentCrudService = Depends(get_student_crud_service),
+):
+    svc.link_parent(student_id, parent_id)
+    return ApiResponse(data=None, message="Parent linked successfully.")
+
+
+@router.delete(
+    "/students/{student_id}/parents/{parent_id}",
+    response_model=ApiResponse[None],
+    summary="Unlink a parent from a student (idempotent)",
+)
+def unlink_student_parent(
+    student_id: int,
+    parent_id: int,
+    _user: User = Depends(require_admin),
+    svc: StudentCrudService = Depends(get_student_crud_service),
+):
+    svc.unlink_parent(student_id, parent_id)
+    return ApiResponse(data=None, message="Parent unlinked successfully.")
+
+
 # ── Student Status Management Endpoints ─────────────────────────────────────
 
 # Update student enrollment status
