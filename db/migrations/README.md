@@ -1,6 +1,6 @@
 # SQL migrations (manual / DBA)
 
-Ordered, hand-written SQL for production-style upgrades. Use when you need explicit review or changes outside Alembic.
+Ordered, hand-written SQL for production-style upgrades. Applied by hand with `psql`: there is no Alembic or other migration runner.
 
 ## Order
 
@@ -28,10 +28,10 @@ The table above stops at `010`. Files `011`–`080` are documented in their own 
 | [082_task_notification_templates_by_name.sql](082_task_notification_templates_by_name.sql) | Inserts the `task_assigned`, `task_status_changed` and `task_comment_added` email templates by `name` when missing (#156). It replaces `078`, which targeted a `code` column the table no longer has. Safe to re-run. Apply it to the staging project, then production; task emails (#153) need it. |
 | [083_user_invite_template.sql](083_user_invite_template.sql) | Inserts the `user_invite` email template by `name` when missing (#148): the invite endpoint emails the registration link with it. Safe to re-run. Apply to the staging project, then production, together with setting `FRONTEND_BASE_URL`. |
 
-## Relationship to Alembic
+## Process
 
-- **Greenfield:** Prefer loading [../schema.sql](../schema.sql), then `alembic stamp head` so Alembic revision matches reality (see [../README.md](../README.md)).
-- **Existing DB:** Apply the numbered `.sql` files here in order, backfill data as documented in each file, then align Alembic history with `alembic stamp <revision>`.
+- **Greenfield:** Load [../schema.sql](../schema.sql); no migrations needed (see [../README.md](../README.md)).
+- **Existing DB:** Apply the numbered `.sql` files here in chronological order (duplicate prefixes exist), backfilling data as documented in each file. Apply to the staging project first, run the gate there, then production.
 
 ## Applying
 
