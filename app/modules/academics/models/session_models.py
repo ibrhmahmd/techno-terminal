@@ -26,4 +26,5 @@ class CourseSession(CourseSessionBase, table=True):
     __table_args__ = {"extend_existing": True}
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    replacement_session_id: Optional[int] = Field(default=None, foreign_key="sessions.id")
     created_at: Optional[datetime] = None  # DB: TIMESTAMPTZ

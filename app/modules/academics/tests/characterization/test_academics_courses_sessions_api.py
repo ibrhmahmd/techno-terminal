@@ -718,7 +718,8 @@ def test_reactivate_session(client_with_uow, override_auth, mock_admin_headers, 
     body = r.json()
     assert set(body) == {"success", "data", "message"}
     assert body["success"] is True
-    assert body["message"] == "Session reactivated successfully."
+    # the fixture is a legacy row (no replacement_session_id): nothing is deleted, the message says so (#244)
+    assert body["message"].startswith("Session reactivated. It was cancelled before replacement tracking")
     data = body["data"]
     assert data["id"] == session.id
     assert data["status"] == "scheduled"

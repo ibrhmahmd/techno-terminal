@@ -14,7 +14,7 @@ from app.shared.exceptions import BusinessRuleError, ConflictError, NotFoundErro
 from app.modules.academics.models import Course
 from app.modules.academics.models import CourseSession
 from app.modules.hr.models import Employee
-from app.modules.academics.schemas.session_schemas import UpdateSessionDTO, AddExtraSessionInput
+from app.modules.academics.schemas.session_schemas import UpdateSessionDTO, AddExtraSessionInput, ReactivateSessionResult
 from app.modules.academics.schemas.session_schemas import GenerateLevelSessionsInput
 from app.shared.time_helpers import next_weekday
 from app.modules.academics.services.session_planning import create_sessions_in_session
@@ -190,8 +190,7 @@ class SessionService:
         self._uow.session.flush()  # the unique index is checked per row: free the number first
 
         stmt_attendance = select(Attendance).where(Attendance.session_id == session_id)
-        attendances = self._uow.session.exec(stmt_attendance).all()
-        for att in attendances:
+        for att in self._uow.session.exec(stmt_attendance).all():
             att.status = SESSION_STATUS_CANCELLED
             self._uow.session.add(att)
 
@@ -233,12 +232,14 @@ class SessionService:
         apply_create_audit(replacement)
         apply_update_audit(cs)
         self._uow.session.add(replacement)
+        self._uow.session.flush()
+        cs.replacement_session_id = replacement.id
         self._uow.session.add(cs)
         self._uow.commit()
         self._uow.session.refresh(cs)
         return cs
 
-    def reactivate_session(self, session_id: int) -> CourseSession:
+    def reactivate_session(self, session_id: int) -> ReactivateSessionResult:
 
         cs = repo.get_session_by_id(self._uow.session, session_id)
         if not cs:
@@ -246,12 +247,36 @@ class SessionService:
         if cs.status != SESSION_STATUS_CANCELLED:
             raise BusinessRuleError(f"Session {session_id} is not cancelled")
 
-        stmt_replacement = select(CourseSession).where(
-            CourseSession.group_id == cs.group_id,
-            CourseSession.level_number == cs.level_number,
-            CourseSession.status != SESSION_STATUS_CANCELLED
-        ).order_by(CourseSession.session_number.desc())
-        replacement = self._uow.session.exec(stmt_replacement).first()
+        # Legacy rows cancelled before replacement_session_id existed have no link: never guess, keep every session.
+        replacement = (
+            self._uow.session.get(CourseSession, cs.replacement_session_id)
+            if cs.replacement_session_id else None
+        )
+        if replacement:
+            has_attendance = self._uow.session.exec(
+                select(Attendance.id).where(Attendance.session_id == replacement.id).limit(1)
+            ).first()
+            if has_attendance is not None:
+                raise BusinessRuleError(
+                    f"Cannot reactivate session {session_id}: its replacement session "
+                    f"{replacement.id} already has attendance. Remove that attendance first."
+                )
+            cs.replacement_session_id = None
+            self._uow.session.add(cs)
+            self._uow.session.delete(replacement)
+            self._uow.session.flush()
+            later = self._uow.session.exec(
+                select(CourseSession).where(
+                    CourseSession.group_id == replacement.group_id,
+                    CourseSession.level_number == replacement.level_number,
+                    CourseSession.session_number > replacement.session_number,
+                    CourseSession.status != SESSION_STATUS_CANCELLED,
+                ).order_by(CourseSession.session_number)
+            ).all()
+            for ls in later:  # close the gap the deleted replacement leaves (ascending, unique index)
+                ls.session_number -= 1
+                self._uow.session.add(ls)
+                self._uow.session.flush()
 
         stmt_all = select(CourseSession).where(
             CourseSession.group_id == cs.group_id,
@@ -285,15 +310,13 @@ class SessionService:
         apply_update_audit(cs)
         self._uow.session.add(cs)
 
-        if replacement:
-            self._uow.session.delete(replacement)
-
-        stmt_attendance = select(Attendance).where(Attendance.session_id == session_id)
-        attendances = self._uow.session.exec(stmt_attendance).all()
-        for att in attendances:
-            att.status = "present"
-            self._uow.session.add(att)
+        # Back to unmarked: drop only the rows cancel_session marked "cancelled"; staff re-mark attendance.
+        stmt_attendance = select(Attendance).where(
+            Attendance.session_id == session_id, Attendance.status == SESSION_STATUS_CANCELLED
+        )
+        for att in self._uow.session.exec(stmt_attendance).all():
+            self._uow.session.delete(att)
 
         self._uow.commit()
         self._uow.session.refresh(cs)
-        return cs
+        return ReactivateSessionResult(session=cs, replacement_removed=replacement is not None)
