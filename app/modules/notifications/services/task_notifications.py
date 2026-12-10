@@ -9,12 +9,13 @@ Covers:
   - task_comment_added     → notify assigned employee (if comment not by them)
 """
 from app.db.uow import unit_of_work
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import BackgroundTasks
 
-from app.modules.notifications.services.base_notification_service import BaseNotificationService
+from app.modules.notifications.services.base_notification_service import BaseNotificationService, PreparedNotification
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.tasks.models.task import Task
 from app.modules.hr.models.employee_models import Employee
@@ -80,6 +81,19 @@ class TaskNotificationService(BaseNotificationService):
         employee_id: int,
         assigned_by_user_id: Optional[int],
     ) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(
+                self._prepare_task_assigned, task_id, employee_id, assigned_by_user_id
+            )
+        )
+
+    def _prepare_task_assigned(
+        self,
+        task_id: str,
+        employee_id: int,
+        assigned_by_user_id: Optional[int],
+    ) -> Optional[PreparedNotification]:
 
         template = self._get_template_by_name("task_assigned")
         if not template or not template.is_active:
@@ -113,13 +127,8 @@ class TaskNotificationService(BaseNotificationService):
                 "task_description": task.description or "—",
             }
 
-        await self._dispatch(
-            template=template,
-            channel="EMAIL",
-            recipient_type="EMPLOYEE",
-            recipient_id=employee_id,
-            contact=employee.email,
-            variables=variables,
+        return PreparedNotification(
+            template, variables, [(employee.email, employee_id, "EMPLOYEE")]
         )
 
     async def _process_status_changed(
@@ -130,6 +139,21 @@ class TaskNotificationService(BaseNotificationService):
         new_status: str,
         changed_by_user_id: Optional[int],
     ) -> None:
+        await self._send_prepared(
+            await asyncio.to_thread(
+                self._prepare_status_changed,
+                task_id, employee_id, old_status, new_status, changed_by_user_id,
+            )
+        )
+
+    def _prepare_status_changed(
+        self,
+        task_id: str,
+        employee_id: Optional[int],
+        old_status: str,
+        new_status: str,
+        changed_by_user_id: Optional[int],
+    ) -> Optional[PreparedNotification]:
 
         template = self._get_template_by_name("task_status_changed")
         if not template or not template.is_active:
@@ -166,18 +190,11 @@ class TaskNotificationService(BaseNotificationService):
                 "changed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             }
 
-        # Send to the assigned employee if available
+        # The assigned employee first, then admin recipients (task managers).
+        recipients = []
         if employee_id and employee_email:
-            await self._dispatch(
-                template=template,
-                channel="EMAIL",
-                recipient_type="EMPLOYEE",
-                recipient_id=employee_id,
-                contact=employee_email,
-                variables=variables,
-            )
+            recipients.append((employee_email, employee_id, "EMPLOYEE"))
 
-        # Also notify admin recipients (task managers)
         admin_recipients = self._resolve_notification_recipients(
             notification_type="task_status_changed",
             entity_id=0,
@@ -187,14 +204,8 @@ class TaskNotificationService(BaseNotificationService):
             # Avoid double-sending to the employee if they are also an admin recipient
             if recipient_type == "EMPLOYEE" and recipient_id == employee_id:
                 continue
-            await self._dispatch(
-                template=template,
-                channel="EMAIL",
-                recipient_type=recipient_type,
-                recipient_id=recipient_id,
-                contact=contact,
-                variables=variables,
-            )
+            recipients.append((contact, recipient_id, recipient_type))
+        return PreparedNotification(template, variables, recipients)
 
     async def _process_comment_added(
         self,
@@ -202,6 +213,18 @@ class TaskNotificationService(BaseNotificationService):
         comment_id: str,
         author_user_id: int,
     ) -> None:
+        await self._send_prepared(
+            await asyncio.to_thread(
+                self._prepare_comment_added, task_id, comment_id, author_user_id
+            )
+        )
+
+    def _prepare_comment_added(
+        self,
+        task_id: str,
+        comment_id: str,
+        author_user_id: int,
+    ) -> Optional[PreparedNotification]:
 
         template = self._get_template_by_name("task_comment_added")
         if not template or not template.is_active:
@@ -237,12 +260,6 @@ class TaskNotificationService(BaseNotificationService):
                 "commented_at": comment.created_at.strftime("%Y-%m-%d %H:%M UTC"),
             }
 
-        await self._dispatch(
-            template=template,
-            channel="EMAIL",
-            recipient_type="EMPLOYEE",
-            recipient_id=task.assigned_to,
-            contact=employee.email,
-            variables=variables,
+        return PreparedNotification(
+            template, variables, [(employee.email, task.assigned_to, "EMPLOYEE")]
         )
-

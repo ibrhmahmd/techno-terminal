@@ -3,12 +3,13 @@ app/modules/notifications/services/competition_notifications.py
 ─────────────────────────────────────────────────────────────
 Competition notification handlers for team registration, payment, and placement.
 """
+import asyncio
 import logging
 from typing import Optional
 from decimal import Decimal
 from fastapi import BackgroundTasks
 
-from app.modules.notifications.services.base_notification_service import BaseNotificationService
+from app.modules.notifications.services.base_notification_service import BaseNotificationService, PreparedNotification
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,20 @@ class CompetitionNotificationService(BaseNotificationService):
         category: str,
         subcategory: Optional[str],
     ) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_team_registration, student_id, team_id, team_name, competition_name, category, subcategory)
+        )
+
+    def _prepare_team_registration(
+        self,
+        student_id: int,
+        team_id: int,
+        team_name: str,
+        competition_name: str,
+        category: str,
+        subcategory: Optional[str],
+    ) -> Optional[PreparedNotification]:
         """Process team registration notification."""
         template = self._get_template_by_name("competition_team_registration")
         if not template or not template.is_active:
@@ -107,9 +122,7 @@ class CompetitionNotificationService(BaseNotificationService):
             "category": category_display,
         }
 
-        # Send to all enabled recipients (admins + additional recipients)
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
 
     async def _process_fee_payment(
         self,
@@ -120,6 +133,20 @@ class CompetitionNotificationService(BaseNotificationService):
         amount: Decimal,
         receipt_number: str,
     ) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_fee_payment, student_id, team_id, team_name, competition_name, amount, receipt_number)
+        )
+
+    def _prepare_fee_payment(
+        self,
+        student_id: int,
+        team_id: int,
+        team_name: str,
+        competition_name: str,
+        amount: Decimal,
+        receipt_number: str,
+    ) -> Optional[PreparedNotification]:
         """Process fee payment notification."""
         template = self._get_template_by_name("competition_fee_payment")
         if not template or not template.is_active:
@@ -145,9 +172,7 @@ class CompetitionNotificationService(BaseNotificationService):
             "receipt_number": receipt_number,
         }
 
-        # Send to all enabled recipients (admins + additional recipients)
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
 
     async def _process_placement(
         self,
@@ -158,6 +183,20 @@ class CompetitionNotificationService(BaseNotificationService):
         placement_rank: int,
         placement_label: Optional[str],
     ) -> None:
+        # Blocking DB work runs in a thread; only the email send awaits on the loop.
+        await self._send_prepared(
+            await asyncio.to_thread(self._prepare_placement, student_id, team_id, team_name, competition_name, placement_rank, placement_label)
+        )
+
+    def _prepare_placement(
+        self,
+        student_id: int,
+        team_id: int,
+        team_name: str,
+        competition_name: str,
+        placement_rank: int,
+        placement_label: Optional[str],
+    ) -> Optional[PreparedNotification]:
         """Process placement announcement notification."""
         template = self._get_template_by_name("competition_placement")
         if not template or not template.is_active:
@@ -185,9 +224,7 @@ class CompetitionNotificationService(BaseNotificationService):
             "rank_display": rank_display,
         }
 
-        # Send to all enabled recipients (admins + additional recipients)
-        for email, recipient_id, recipient_type in recipients:
-            await self._dispatch(template, "EMAIL", recipient_type, recipient_id, email, variables)
+        return PreparedNotification(template, variables, recipients)
 
     def _get_ordinal_suffix(self, n: int) -> str:
         """Get ordinal suffix for number (st, nd, rd, th)."""

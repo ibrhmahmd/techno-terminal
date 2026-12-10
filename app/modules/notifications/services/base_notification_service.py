@@ -8,6 +8,7 @@ import logging
 import re
 from html import escape
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 from sqlmodel import select
@@ -33,6 +34,14 @@ from app.modules.notifications.models.notification_log import NotificationLog
 
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class PreparedNotification:
+    """Everything a handler's blocking DB phase produced, ready to be emailed."""
+    template: NotificationTemplate
+    variables: dict
+    recipients: List[Tuple[str, int, str]]  # (contact, recipient_id, recipient_type)
 
 
 class BaseNotificationService:
@@ -267,23 +276,39 @@ class BaseNotificationService:
             await self._email.send(FALLBACK_EMAIL, body, subject)
             logger.info(f"Fallback alert sent to {FALLBACK_EMAIL} for {context.notification_type}")
             
-            # Update the fallback alert log entry status to SENT
-            # Find the most recent fallback alert log for this notification type
-            stmt = select(NotificationLog).where(
-                NotificationLog.recipient_type == "EMPLOYEE",
-                NotificationLog.subject == "Notification Fallback Activated"
-            ).order_by(NotificationLog.created_at.desc()).limit(1)
+            await asyncio.to_thread(self._mark_fallback_alert_sent)
 
-            with self._new_session() as session:
-                log_entry = session.exec(stmt).first()
-                if log_entry:
-                    log_entry.status = "SENT"
-                    session.add(log_entry)
-                    session.commit()
-                
         except Exception as e:
             logger.error(f"Failed to send fallback alert: {e}")
     
+    def _mark_fallback_alert_sent(self) -> None:
+        # Find the most recent fallback alert log and mark it SENT.
+        stmt = select(NotificationLog).where(
+            NotificationLog.recipient_type == "EMPLOYEE",
+            NotificationLog.subject == "Notification Fallback Activated"
+        ).order_by(NotificationLog.created_at.desc()).limit(1)
+
+        with self._new_session() as session:
+            log_entry = session.exec(stmt).first()
+            if log_entry:
+                log_entry.status = "SENT"
+                session.add(log_entry)
+                session.commit()
+
+    async def _send_prepared(self, prepared: Optional[PreparedNotification]) -> None:
+        """Email phase of a handler: dispatch to each recipient (None = nothing to send)."""
+        if prepared is None:
+            return
+        for contact, recipient_id, recipient_type in prepared.recipients:
+            await self._dispatch(
+                template=prepared.template,
+                channel="EMAIL",
+                recipient_type=recipient_type,
+                recipient_id=recipient_id,
+                contact=contact,
+                variables=prepared.variables,
+            )
+
     async def dispatch_notification(
         self, template: NotificationTemplate, channel: str, recipient_type: str,
         recipient_id: int, contact: str, variables: dict,
@@ -293,6 +318,37 @@ class BaseNotificationService:
         await self._dispatch(
             template, channel, recipient_type, recipient_id, contact, variables, attachments
         )
+
+    def _create_log(
+        self, template: NotificationTemplate, channel: str, recipient_type: str,
+        recipient_id: int, contact: str, body: str, subject: Optional[str],
+    ) -> Optional[int]:
+        try:
+            with self._new_session() as log_session:
+                log = NotificationRepository(log_session).create_log(
+                    template_id=template.id,
+                    channel=channel,
+                    recipient_type=recipient_type,
+                    recipient_id=recipient_id,
+                    recipient_contact=contact,
+                    body=body,
+                    subject=subject,
+                )
+                log_session.commit()
+                return log.id
+        except Exception as log_error:
+            logger.warning(f"Failed to create notification log: {log_error}")
+            return None
+
+    def _update_log(self, log_id: int, success: bool, error: Optional[str]) -> None:
+        try:
+            with self._new_session() as log_session:
+                NotificationRepository(log_session).update_log_status(
+                    log_id, "SENT" if success else "FAILED", error
+                )
+                log_session.commit()
+        except Exception as update_error:
+            logger.warning(f"Failed to update notification log status: {update_error}")
 
     async def _dispatch(
         self, template: NotificationTemplate, channel: str, recipient_type: str,
@@ -318,25 +374,11 @@ class BaseNotificationService:
             for key, val in variables.items():
                 subject = subject.replace(f"{{{{{key}}}}}", str(val))
         
-        # Create log entry in a fresh session (non-blocking — log failures won't block email delivery)
-        log_id = None
-        try:
-            with self._new_session() as log_session:
-                log_repo = NotificationRepository(log_session)
-                log = log_repo.create_log(
-                    template_id=template.id,
-                    channel=channel,
-                    recipient_type=recipient_type,
-                    recipient_id=recipient_id,
-                    recipient_contact=contact,
-                    body=body,
-                    subject=subject,
-                )
-                log_session.commit()
-                log_id = log.id
-        except Exception as log_error:
-            logger.warning(f"Failed to create notification log: {log_error}")
-        
+        # Log failures never block email delivery (the helper swallows them).
+        log_id = await asyncio.to_thread(
+            self._create_log, template, channel, recipient_type, recipient_id, contact, body, subject
+        )
+
         # Email is the only channel. Legacy WHATSAPP templates are skipped and
         # marked success so they are never retried.
         success, error = False, "Unknown channel"
@@ -346,16 +388,8 @@ class BaseNotificationService:
         elif channel == "EMAIL":
             success, error = await self._email.send(contact, body, subject, attachments)
         
-        # Update log status in a fresh session
         if log_id:
-            try:
-                with self._new_session() as log_session:
-                    log_repo = NotificationRepository(log_session)
-                    status = "SENT" if success else "FAILED"
-                    log_repo.update_log_status(log_id, status, error)
-                    log_session.commit()
-            except Exception as update_error:
-                logger.warning(f"Failed to update notification log status: {update_error}")
+            await asyncio.to_thread(self._update_log, log_id, success, error)
 
         if success:
             logger.info(f"Notification sent to {recipient_type} {recipient_id} via {channel}")
