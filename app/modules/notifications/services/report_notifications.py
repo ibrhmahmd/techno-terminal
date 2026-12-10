@@ -7,9 +7,11 @@ from datetime import date, timedelta
 from app.shared.datetime_utils import cairo_today
 from typing import Optional
 import asyncio
+from html import escape
 import logging
 
 from app.modules.notifications.services.base_notification_service import BaseNotificationService
+from app.modules.notifications.services.safe_html import SafeHtml
 from app.modules.notifications.interfaces.i_report_delivery_ledger import (
     ReportDeliveryLedgerInterface,
 )
@@ -128,8 +130,8 @@ class ReportNotificationService(BaseNotificationService):
             "total_sessions": aggregates.total_sessions,
             "debtor_count": aggregates.debtor_count,
             "total_debt": f"{aggregates.total_debt:,.2f}",
-            "top_groups": aggregates.top_groups,
-            "revenue_by_course": aggregates.revenue_by_course,
+            "top_groups": SafeHtml(aggregates.top_groups),
+            "revenue_by_course": SafeHtml(aggregates.revenue_by_course),
             "dropped_enrollments": aggregates.dropped_enrollments,
         }
 
@@ -175,8 +177,8 @@ class ReportNotificationService(BaseNotificationService):
             "dropped_enrollments": aggregates.dropped_enrollments,
             "debtor_count": aggregates.debtor_count,
             "total_debt": f"{aggregates.total_debt:,.2f}",
-            "top_courses": aggregates.top_courses,
-            "revenue_breakdown": aggregates.revenue_breakdown,
+            "top_courses": SafeHtml(aggregates.top_courses),
+            "revenue_breakdown": SafeHtml(aggregates.revenue_breakdown),
         }
         
         return template, recipients, period_start, variables, None
@@ -373,14 +375,14 @@ class ReportNotificationService(BaseNotificationService):
         def _to_html_list(items: list[str]) -> str:
             if not items:
                 return "N/A"
-            list_items = "".join([f"<li>{item}</li>" for item in items])
+            list_items = "".join([f"<li>{escape(item)}</li>" for item in items])
             return f'<ul style="margin: 0; padding-left: 20px;">{list_items}</ul>'
 
         def _chip(status: str) -> str:
             low = status.lower()
             if low in ("paid", "active", "present", "not_paid"):
-                return f'<span class="status-teal">{status}</span>'
-            return f'<span class="status-amber">{status}</span>'
+                return f'<span class="status-teal">{escape(status)}</span>'
+            return f'<span class="status-amber">{escape(status)}</span>'
 
         payment_methods_list = [f"{method}: {count}" for method, count in aggregates.payment_methods.items()] if aggregates.payment_methods else []
         payment_methods_str = _to_html_list(payment_methods_list)
@@ -396,8 +398,8 @@ class ReportNotificationService(BaseNotificationService):
             for i, u in enumerate(aggregates.today_unpaid_attendees):
                 rows += (
                     f'<tr class="{_row_class(i)}">'
-                    f'<td style="padding: 6px 10px;">{u.student_name}</td>'
-                    f'<td style="padding: 6px 10px;">{u.group_name}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.student_name)}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.group_name)}</td>'
                     f'<td style="padding: 6px 10px; text-align: right;">{u.amount_owed:,.2f} EGP</td>'
                     f'</tr>'
                 )
@@ -423,8 +425,8 @@ class ReportNotificationService(BaseNotificationService):
             for i, u in enumerate(aggregates.cumulative_unpaid_debtors):
                 rows += (
                     f'<tr class="{_row_class(i)}">'
-                    f'<td style="padding: 6px 10px;">{u.student_name}</td>'
-                    f'<td style="padding: 6px 10px;">{u.group_name}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.student_name)}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.group_name)}</td>'
                     f'<td style="padding: 6px 10px; text-align: right;">{u.amount_owed:,.2f} EGP</td>'
                     f'</tr>'
                 )
@@ -451,8 +453,8 @@ class ReportNotificationService(BaseNotificationService):
             for i, u in enumerate(preview.unpaid_attendees):
                 unpaid_rows += (
                     f'<tr class="{_row_class(i)}">'
-                    f'<td style="padding: 6px 10px;">{u.student_name}</td>'
-                    f'<td style="padding: 6px 10px;">{u.group_name}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.student_name)}</td>'
+                    f'<td style="padding: 6px 10px;">{escape(u.group_name)}</td>'
                     f'<td style="padding: 6px 10px; text-align: right;">{u.amount_owed:,.2f} EGP</td>'
                     f'<td style="padding: 6px 10px;">{_chip(u.payment_status)}</td>'
                     f'</tr>'
@@ -494,15 +496,15 @@ class ReportNotificationService(BaseNotificationService):
                 rows_html += (
                     f'<tr class="group-header">'
                     f'<td colspan="3" style="padding: 8px 10px; font-weight: 600; font-size: 12px; background: #e5eeff;">'
-                    f'{ptype_group.payment_type} &mdash; {count_label} &mdash; '
+                    f'{escape(ptype_group.payment_type)} &mdash; {count_label} &mdash; '
                     f'Subtotal: {ptype_group.subtotal:,.2f} EGP</td></tr>'
                 )
                 for payment in ptype_group.items:
                     rc = _row_class(row_counter)
                     rows_html += (
                         f'<tr class="{rc}">'
-                        f'<td style="padding: 8px 10px; font-size: 12px;">{payment.student_name}</td>'
-                        f'<td style="padding: 8px 10px; font-size: 12px;">{payment.group_name}</td>'
+                        f'<td style="padding: 8px 10px; font-size: 12px;">{escape(payment.student_name)}</td>'
+                        f'<td style="padding: 8px 10px; font-size: 12px;">{escape(payment.group_name)}</td>'
                         f'<td style="padding: 8px 10px; font-size: 12px; text-align: right;">{payment.amount:,.2f} EGP</td>'
                         f'</tr>'
                     )
@@ -533,8 +535,8 @@ class ReportNotificationService(BaseNotificationService):
                 rc = _row_class(i)
                 rows_html += (
                     f'<tr class="{rc}">'
-                    f'<td style="padding: 8px 10px; font-size: 12px;">{payment.student_name}</td>'
-                    f'<td style="padding: 8px 10px; font-size: 12px;">{payment.group_name}</td>'
+                    f'<td style="padding: 8px 10px; font-size: 12px;">{escape(payment.student_name)}</td>'
+                    f'<td style="padding: 8px 10px; font-size: 12px;">{escape(payment.group_name)}</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px; text-align: right;">{payment.amount:,.2f} EGP</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px;">{_chip(payment.payment_type)}</td>'
                     f'</tr>'
@@ -568,7 +570,7 @@ class ReportNotificationService(BaseNotificationService):
 
                 session_rows += (
                     f'<tr class="{rc}">'
-                    f'<td style="padding: 8px 10px; font-size: 12px;">{s.instructor_name}</td>'
+                    f'<td style="padding: 8px 10px; font-size: 12px;">{escape(s.instructor_name)}</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px; text-align: center;">{display_time}</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px; text-align: center;">{s.present_count}</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px; text-align: center;">{s.absent_count}</td>'
@@ -604,7 +606,7 @@ class ReportNotificationService(BaseNotificationService):
                 rc = _row_class(i)
                 instructor_rows += (
                     f'<tr class="{rc}">'
-                    f'<td style="padding: 8px 10px; font-size: 12px;">{item.instructor_name}</td>'
+                    f'<td style="padding: 8px 10px; font-size: 12px;">{escape(item.instructor_name)}</td>'
                     f'<td style="padding: 8px 10px; font-size: 12px; text-align: right;">{item.session_count}</td>'
                     f'</tr>'
                 )
@@ -629,16 +631,16 @@ class ReportNotificationService(BaseNotificationService):
             "sessions_held": aggregates.sessions_held,
             "absent_count": aggregates.absent_count,
             "payment_count": aggregates.payment_count,
-            "payment_methods": payment_methods_str,
-            "payment_details": payment_details_html,
-            "instructors_list": instructors_str,
+            "payment_methods": SafeHtml(payment_methods_str),
+            "payment_details": SafeHtml(payment_details_html),
+            "instructors_list": SafeHtml(instructors_str),
             "attendance_rate": f"{aggregates.attendance_rate:.1%}",
-            "session_details": session_details_html,
-            "instructor_summary": instructor_summary_html,
+            "session_details": SafeHtml(session_details_html),
+            "instructor_summary": SafeHtml(instructor_summary_html),
             "payments_by_type": "",
-            "debtors_section": debtors_section,
-            "cumulative_debtors_section": cumulative_debtors_section,
-            "tomorrow_preview_section": tomorrow_preview_section,
+            "debtors_section": SafeHtml(debtors_section),
+            "cumulative_debtors_section": SafeHtml(cumulative_debtors_section),
+            "tomorrow_preview_section": SafeHtml(tomorrow_preview_section),
         }
 
     # ── Private Helpers ──────────────────────────────────────────────────

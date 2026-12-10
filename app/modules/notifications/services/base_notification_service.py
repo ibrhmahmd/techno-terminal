@@ -6,6 +6,7 @@ No business logic - just contact resolution, template rendering, dispatch.
 """
 import logging
 import re
+from html import escape
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
@@ -21,6 +22,7 @@ FALLBACK_RECIPIENT_ID = -1  # Special ID to indicate fallback
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.notifications.repositories.reports_repository import ReportsRepository
 from app.modules.notifications.dispatchers.email_dispatcher import GmailEmailDispatcher
+from app.modules.notifications.services.safe_html import SafeHtml
 from app.modules.notifications.dispatchers.whatsapp_dispatcher import TwilioWhatsAppDispatcher
 from app.modules.notifications.models.notification_template import NotificationTemplate
 from app.modules.notifications.schemas.fallback_dto import FallbackAlertContext
@@ -183,11 +185,16 @@ class BaseNotificationService:
 
         return recipients
     
-    def _render_template(self, template: NotificationTemplate, variables: dict) -> str:
-        """Simple {{key}} substitution."""
+    def _render_template(
+        self, template: NotificationTemplate, variables: dict, *, html: bool = True
+    ) -> str:
+        """Simple {{key}} substitution; HTML bodies get values escaped unless SafeHtml."""
         body = template.body
         for key, val in variables.items():
-            body = body.replace(f"{{{{{key}}}}}", str(val))
+            text = str(val)
+            if html and not isinstance(val, SafeHtml):
+                text = escape(text)
+            body = body.replace(f"{{{{{key}}}}}", text)
         return body
     
     def _get_group_name(self, group_id: int) -> str:
@@ -222,9 +229,9 @@ class BaseNotificationService:
         # Build entity info section if available
         entity_info = ""
         if context.entity_id:
-            entity_info += f'<p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Entity ID</span> <strong>{context.entity_id}</strong></p>'
+            entity_info += f'<p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Entity ID</span> <strong>{escape(str(context.entity_id))}</strong></p>'
         if context.entity_description:
-            entity_info += f'<p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Entity Description</span> <strong>{context.entity_description}</strong></p>'
+            entity_info += f'<p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Entity Description</span> <strong>{escape(context.entity_description)}</strong></p>'
         
         body = f"""<html>
 <body style="background-color: #f8f9ff; font-family: 'Inter', -apple-system, sans-serif; padding: 20px; color: #0b1c30;">
@@ -238,7 +245,7 @@ class BaseNotificationService:
       
       <div style="background-color: #fff1f2; border-left: 4px solid #e11d48; padding: 16px; border-radius: 4px; margin: 24px 0;">
         <p style="margin: 0 0 12px 0; font-size: 14px; font-weight: 600; color: #e11d48;">Event Details</p>
-        <p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Notification Type</span> <strong>{context.notification_type}</strong></p>
+        <p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Notification Type</span> <strong>{escape(str(context.notification_type))}</strong></p>
         {entity_info}
         <p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Intended Recipients</span> <strong>{context.intended_recipients_count}</strong></p>
         <p style="margin: 0 0 8px 0; font-size: 14px;"><span style="color: #64748b; display: inline-block; width: 140px;">Fallback Email</span> <strong>{FALLBACK_EMAIL}</strong></p>
@@ -305,7 +312,7 @@ class BaseNotificationService:
             variables: Template variable substitutions
             attachments: Optional list of (filename, bytes, mimetype) for email attachments
         """
-        body = self._render_template(template, variables)
+        body = self._render_template(template, variables, html=channel == "EMAIL")
         
         subject = None
         if template.subject:
