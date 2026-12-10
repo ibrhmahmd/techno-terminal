@@ -299,7 +299,6 @@ class TestSessionsWrite:
         assert response.status_code == 409
         assert response.json()["error"] == "BusinessRuleError"
 
-    @pytest.mark.xfail(strict=True, reason="#66 substitute endpoint calls SessionService.mark_substitute_instructor, which does not exist")
     def test_substitute_instructor_success(self, client, mock_admin_headers, override_auth, db_session):
         """Test marking substitute instructor."""
         from app.testing.db_helpers import create_test_course, create_test_group, create_test_employee

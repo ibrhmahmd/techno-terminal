@@ -754,45 +754,82 @@ def test_reactivate_session_already_scheduled(client_with_uow, override_auth, mo
 # ── /api/v1/academics/sessions/{session_id}/substitute ────────────────────────
 
 
-def test_substitute_instructor(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """POST /academics/sessions/{session_id}/substitute - service method not implemented (AttributeError -> 500)."""
-    from starlette.testclient import TestClient
+def _sub_setup(db_session, **session_overrides):
     emp1 = _make_employee(db_session, full_name=f"Inst1 {_short()}")
     emp2 = _make_employee(db_session, full_name=f"Inst2 {_short()}")
     course = _make_course(db_session, name=f"SubCourse {_short()}")
     group = _make_group(db_session, course.id, emp1.id)
-    session = _make_session(db_session, group.id, level_number=1, session_number=1, actual_instructor_id=emp1.id)
+    session = _make_session(db_session, group.id, actual_instructor_id=emp1.id, **session_overrides)
+    return emp1, emp2, session
 
-    payload = {"instructor_id": emp2.id}
 
-    # Use TestClient with raise_server_exceptions=False to catch 500
-    test_client = TestClient(client_with_uow.app, raise_server_exceptions=False)
-    r = test_client.post(f"/api/v1/academics/sessions/{session.id}/substitute", headers=mock_admin_headers, json=payload)
+def _substitute(client, headers, session_id, instructor_id):
+    return client.post(
+        f"/api/v1/academics/sessions/{session_id}/substitute",
+        headers=headers,
+        json={"instructor_id": instructor_id},
+    )
 
-    # Current behaviour: SessionService has no mark_substitute_instructor method -> AttributeError -> 500
-    assert r.status_code == 500
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "InternalServerError"
-    # current behaviour (pinned, not endorsed) - service method missing
+
+def test_substitute_instructor(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """POST /academics/sessions/{id}/substitute - a different instructor marks the session as substituted (#66)."""
+    emp1, emp2, session = _sub_setup(db_session)
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, emp2.id)
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["actual_instructor_id"] == emp2.id
+    assert data["is_substitute"] is True
+
+
+def test_substitute_instructor_undo(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """Naming the group's regular instructor again clears is_substitute."""
+    emp1, emp2, session = _sub_setup(db_session)
+    assert _substitute(client_with_uow, mock_admin_headers, session.id, emp2.id).status_code == 200
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, emp1.id)
+    assert r.status_code == 200
+    assert r.json()["data"]["actual_instructor_id"] == emp1.id
+    assert r.json()["data"]["is_substitute"] is False
+
+
+def test_substitute_instructor_completed_session_allowed(client_with_uow, override_auth, mock_admin_headers, db_session):
+    emp1, emp2, session = _sub_setup(db_session, status="completed")
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, emp2.id)
+    assert r.status_code == 200
+    assert r.json()["data"]["is_substitute"] is True
 
 
 def test_substitute_instructor_not_found(client_with_uow, override_auth, mock_admin_headers):
-    """POST /academics/sessions/999999999/substitute - service method not implemented (AttributeError -> 500)."""
-    from starlette.testclient import TestClient
-    # Use TestClient with raise_server_exceptions=False to catch 500
-    test_client = TestClient(client_with_uow.app, raise_server_exceptions=False)
-    r = test_client.post(
-        "/api/v1/academics/sessions/999999999/substitute",
-        headers=mock_admin_headers,
-        json={"instructor_id": 1},
-    )
-    # Current behaviour: AttributeError before NotFound check -> 500
-    assert r.status_code == 500
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "InternalServerError"
-    # current behaviour (pinned, not endorsed) - service method missing
+    """Unknown session -> 404 NotFoundError."""
+    r = _substitute(client_with_uow, mock_admin_headers, 999999999, 1)
+    assert r.status_code == 404
+    assert r.json()["error"] == "NotFoundError"
+
+
+def test_substitute_instructor_unknown_employee(client_with_uow, override_auth, mock_admin_headers, db_session):
+    emp1, emp2, session = _sub_setup(db_session)
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, 999999999)
+    assert r.status_code == 404
+    assert r.json()["error"] == "NotFoundError"
+
+
+def test_substitute_instructor_inactive_employee(client_with_uow, override_auth, mock_admin_headers, db_session):
+    emp1, _emp2, session = _sub_setup(db_session)
+    inactive = _make_employee(db_session, is_active=False)
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, inactive.id)
+    assert r.status_code == 409
+    assert r.json()["error"] == "BusinessRuleError"
+
+
+def test_substitute_instructor_cancelled_session(client_with_uow, override_auth, mock_admin_headers, db_session):
+    emp1, emp2, session = _sub_setup(db_session, status="cancelled", session_number=0)
+    r = _substitute(client_with_uow, mock_admin_headers, session.id, emp2.id)
+    assert r.status_code == 409
+    assert r.json()["error"] == "BusinessRuleError"
+
+
+def test_substitute_instructor_requires_admin(client_with_uow, db_session):
+    r = client_with_uow.post("/api/v1/academics/sessions/1/substitute", json={"instructor_id": 1})
+    assert r.status_code == 401
 
 
 def test_substitute_instructor_bad_body(client_with_uow, override_auth, mock_admin_headers, db_session):
