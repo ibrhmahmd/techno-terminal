@@ -8,7 +8,7 @@ from app.modules.crm.schemas import StudentBalanceSummaryDTO, StudentSummaryDTO
 from app.modules.crm.validators.student_validator import StudentValidator
 from app.modules.crm.schemas.student_details import SiblingInfo
 from app.modules.crm.models import Student, StudentStatus, StudentParent, Parent
-from app.shared.datetime_utils import utc_now
+from app.shared.datetime_utils import cairo_today, utc_now
 
 class StudentRepository:
     """
@@ -291,7 +291,7 @@ class StudentRepository:
             seen_ids.add(sibling.id)
             age = None
             if sibling.date_of_birth:
-                today = datetime.now()
+                today = cairo_today()
                 dob = sibling.date_of_birth
                 age = today.year - dob.year
                 if (today.month, today.day) < (dob.month, dob.day):

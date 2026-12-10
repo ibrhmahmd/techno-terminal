@@ -50,7 +50,7 @@ def cairo_day_bounds(d: date) -> tuple[datetime, datetime]:
 
 def cairo_today() -> date:
     """Today's calendar date in Africa/Cairo."""
-    return datetime.now(CAIRO_TZ).date()
+    return utc_now().astimezone(CAIRO_TZ).date()
 
 
 def time_to_str(value) -> Optional[str]:

@@ -489,7 +489,7 @@ SELECT
          - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0))
                                                                                AS balance_owed,
     e.enrolled_at,
-    CURRENT_DATE - e.enrolled_at::date                                         AS days_since_enrollment
+    (now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date                                         AS days_since_enrollment
 FROM enrollments e
 JOIN students s ON s.id = e.student_id
 JOIN groups   g ON g.id = e.group_id
@@ -775,7 +775,7 @@ SELECT
     c.name                                                                     AS course_name,
     e.level_number,
     e.enrolled_at,
-    CURRENT_DATE - e.enrolled_at::date                                         AS days_overdue,
+    (now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date                                         AS days_overdue,
     e.amount_due,
     COALESCE(e.discount_applied, 0)                                            AS discount_applied,
     e.amount_due - COALESCE(e.discount_applied, 0)                            AS net_due,
@@ -787,9 +787,9 @@ SELECT
          - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0))
                                                                                AS balance_owed,
     CASE
-        WHEN (CURRENT_DATE - e.enrolled_at::date) BETWEEN 30 AND 59  THEN '30-60 days'
-        WHEN (CURRENT_DATE - e.enrolled_at::date) BETWEEN 60 AND 89  THEN '60-90 days'
-        WHEN (CURRENT_DATE - e.enrolled_at::date) >= 90              THEN '90+ days'
+        WHEN ((now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date) BETWEEN 30 AND 59  THEN '30-60 days'
+        WHEN ((now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date) BETWEEN 60 AND 89  THEN '60-90 days'
+        WHEN ((now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date) >= 90              THEN '90+ days'
         ELSE 'unknown'
     END                                                                        AS aging_bucket
 FROM enrollments e
@@ -808,7 +808,7 @@ HAVING
     - (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
        - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)) > 0
     -- enrolled more than 30 days ago
-    AND (CURRENT_DATE - e.enrolled_at::date) > 30
+    AND ((now() AT TIME ZONE 'Africa/Cairo')::date - e.enrolled_at::date) > 30
 ORDER BY balance_owed DESC;
 
 COMMENT ON VIEW v_finance_high_risk_balances IS
@@ -902,7 +902,7 @@ SELECT
                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
         FROM payments p JOIN receipts r ON r.id = p.receipt_id
         WHERE p.deleted_at IS NULL
-          AND date_trunc('month', r.paid_at) = date_trunc('month', CURRENT_DATE)
+          AND date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo') = date_trunc('month', (now() AT TIME ZONE 'Africa/Cairo'))
     )                                                                          AS revenue_this_month,
 
     -- Revenue KPIs (all time)
@@ -937,7 +937,7 @@ SELECT
         FROM enrollments e
         JOIN students s ON s.id = e.student_id
         WHERE s.deleted_at IS NULL
-          AND date_trunc('month', e.enrolled_at) = date_trunc('month', CURRENT_DATE)
+          AND date_trunc('month', e.enrolled_at) = date_trunc('month', (now() AT TIME ZONE 'Africa/Cairo')::date)
     )                                                                          AS discounts_this_month,
 
     -- Contract payroll (all active rounds)
@@ -1105,10 +1105,10 @@ COMMENT ON VIEW v_bi_waiting_list_by_month IS
 -- §2.3 Current wait duration for students still waiting
 CREATE OR REPLACE VIEW v_bi_current_wait_duration WITH (security_invoker = on) AS
 SELECT
-    round(avg(current_date - created_at::date)::numeric, 1)  AS avg_days_waiting,
-    max(current_date - created_at::date)                      AS longest_wait_days,
-    min(current_date - created_at::date)                      AS shortest_wait_days,
-    percentile_cont(0.5) WITHIN GROUP (ORDER BY current_date - created_at::date)
+    round(avg((now() AT TIME ZONE 'Africa/Cairo')::date - (created_at AT TIME ZONE 'Africa/Cairo')::date)::numeric, 1)  AS avg_days_waiting,
+    max((now() AT TIME ZONE 'Africa/Cairo')::date - (created_at AT TIME ZONE 'Africa/Cairo')::date)                      AS longest_wait_days,
+    min((now() AT TIME ZONE 'Africa/Cairo')::date - (created_at AT TIME ZONE 'Africa/Cairo')::date)                      AS shortest_wait_days,
+    percentile_cont(0.5) WITHIN GROUP (ORDER BY (now() AT TIME ZONE 'Africa/Cairo')::date - (created_at AT TIME ZONE 'Africa/Cairo')::date)
                                                               AS median_wait_days,
     count(*)                                                  AS waiting_students
 FROM students
@@ -1475,14 +1475,14 @@ SELECT
     -- New this month
     (SELECT count(*) FROM students
      WHERE deleted_at IS NULL
-       AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE))
+       AND date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo') = date_trunc('month', (now() AT TIME ZONE 'Africa/Cairo')))
                                                 AS new_students_this_month,
 
     -- Revenue this month
     (SELECT coalesce(sum(amount), 0) FROM payments
      WHERE transaction_type = 'payment'
        AND deleted_at IS NULL
-       AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE))
+       AND date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo') = date_trunc('month', (now() AT TIME ZONE 'Africa/Cairo')))
                                                 AS revenue_this_month,
 
     -- Revenue all time

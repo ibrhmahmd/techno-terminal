@@ -4,7 +4,7 @@ from itertools import groupby
 import logging
 from typing import List
 
-from sqlalchemy import text
+from sqlalchemy import Date, cast, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select, func
 
@@ -98,10 +98,9 @@ class ReportsRepository:
         return result.present_count, result.absent_count, result.cancelled_count
 
     def _fetch_new_enrollments(self, target_date: date) -> int:
-        stmt = select(func.count()).select_from(Enrollment).where(
-            func.date(func.coalesce(Enrollment.enrolled_at, Enrollment.created_at)) >= target_date,
-            func.date(func.coalesce(Enrollment.enrolled_at, Enrollment.created_at)) < target_date + timedelta(days=1),
-        )
+        # enrolled_at is a DATE; the created_at fallback is the Cairo day, not the UTC one.
+        day = func.coalesce(Enrollment.enrolled_at, cast(func.timezone("Africa/Cairo", Enrollment.created_at), Date))
+        stmt = select(func.count()).select_from(Enrollment).where(day == target_date)
         return self._session.exec(stmt).one() or 0
 
     def _fetch_payments(self, target_date: date) -> tuple[
