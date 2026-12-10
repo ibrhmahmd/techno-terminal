@@ -87,10 +87,12 @@ CREATE TABLE sessions (
     notes TEXT,
     status TEXT DEFAULT 'scheduled'::text,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    replacement_session_id INTEGER,
     CONSTRAINT sessions_actual_instructor_id_fkey FOREIGN KEY (actual_instructor_id) REFERENCES employees(id) ON DELETE SET NULL,
     CONSTRAINT sessions_check CHECK (((start_time IS NULL) OR (end_time IS NULL) OR (start_time < end_time))),
     CONSTRAINT sessions_group_id_fkey FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE RESTRICT,
     CONSTRAINT sessions_group_level_id_fkey FOREIGN KEY (group_level_id) REFERENCES group_levels(id) ON DELETE SET NULL,
+    CONSTRAINT sessions_replacement_session_id_fkey FOREIGN KEY (replacement_session_id) REFERENCES sessions(id) ON DELETE SET NULL,
     CONSTRAINT sessions_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'completed'::text, 'cancelled'::text])))
 );
 

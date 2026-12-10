@@ -20442,7 +20442,7 @@
     },
     "/api/v1/academics/sessions/{session_id}/reactivate": {
       "post": {
-        "description": "Reactivate a previously cancelled session.\nRestores the session to scheduled status and removes the replacement session.",
+        "description": "Reactivate a previously cancelled session.\nRestores the session to scheduled status and removes the replacement session it was cancelled with\n(409 if that replacement already has attendance). Attendance rows are never changed.",
         "operationId": "reactivate_session_api_v1_academics_sessions__session_id__reactivate_post",
         "parameters": [
           {

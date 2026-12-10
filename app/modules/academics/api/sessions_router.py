@@ -117,12 +117,16 @@ def reactivate_session(
 ):
     """
     Reactivate a previously cancelled session.
-    Restores the session to scheduled status and removes the replacement session.
+    Restores the session to scheduled status and removes the replacement session it was cancelled with
+    (409 if that replacement already has attendance). Attendance rows are never changed.
     """
-    session = svc.reactivate_session(session_id)
+    result = svc.reactivate_session(session_id)
     return ApiResponse(
-        data=SessionPublic.model_validate(session),
-        message="Session reactivated successfully."
+        data=SessionPublic.model_validate(result.session),
+        message="Session reactivated successfully." if result.replacement_removed else (
+            "Session reactivated. It was cancelled before replacement tracking, so its "
+            "replacement session was kept: delete it manually if it is surplus."
+        ),
     )
 
 

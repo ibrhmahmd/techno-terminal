@@ -5,9 +5,10 @@ Input DTOs for the CourseSession entity.
 """
 from datetime import date, time
 from typing import Optional
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.modules.academics.constants import SessionStatus
+from app.modules.academics.models import CourseSession
 
 
 class AddExtraSessionInput(BaseModel):
@@ -16,6 +17,13 @@ class AddExtraSessionInput(BaseModel):
     level_number: int
     extra_date: date
     notes: Optional[str] = None
+
+
+class ReactivateSessionResult(BaseModel):
+    """Output of SessionService.reactivate_session()."""
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+    session: CourseSession
+    replacement_removed: bool
 
 
 class GenerateLevelSessionsInput(BaseModel):
