@@ -483,7 +483,7 @@ def test_send_receipt_calls_notifier_once(
     app.dependency_overrides[get_payment_notifier] = lambda: fake
 
     r = client_with_uow.post(
-        f"/api/v1/finance/payments/{payment_id}/send-receipt", headers=mock_admin_headers, json={"method": "whatsapp"},
+        f"/api/v1/finance/payments/{payment_id}/send-receipt", headers=mock_admin_headers, json={"method": "email"},
     )
 
     assert r.status_code == 200
@@ -742,3 +742,12 @@ def test_daily_collections_view_buckets_by_cairo_day(
         )
     ).one()
     assert row.ok is True
+
+
+def test_send_receipt_rejects_whatsapp(client_with_uow, override_auth, mock_admin_headers):
+    r = client_with_uow.post(
+        "/api/v1/finance/payments/1/send-receipt", headers=mock_admin_headers, json={"method": "whatsapp"},
+    )
+
+    assert r.status_code == 422
+    assert "WhatsApp is not supported" in r.text

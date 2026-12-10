@@ -1,7 +1,7 @@
 """
 app/modules/notifications/dispatchers/email_dispatcher.py
 ────────────────────────────────────────────────────────
-Gmail SMTP email dispatcher — implements IMessageDispatcher.
+Gmail SMTP email dispatcher.
 
 Uses Python stdlib smtplib (zero dependencies).
 Architecture is abstract — swap for SendGrid/Resend by replacing this file only.
@@ -19,13 +19,12 @@ import logfire
 
 from app.core.config import settings
 from app.modules.notifications.dispatchers.allowlist import is_contact_allowed
-from app.modules.notifications.dispatchers.i_dispatcher import IMessageDispatcher
 import os
 
 logger = logging.getLogger(__name__)
 
 
-class GmailEmailDispatcher(IMessageDispatcher):
+class GmailEmailDispatcher:
     """
     Sends emails via Gmail SMTP using App Password auth.
 

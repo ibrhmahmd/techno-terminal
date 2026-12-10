@@ -23,7 +23,6 @@ from app.modules.notifications.repositories.notification_repository import Notif
 from app.modules.notifications.repositories.reports_repository import ReportsRepository
 from app.modules.notifications.dispatchers.email_dispatcher import GmailEmailDispatcher
 from app.modules.notifications.services.safe_html import SafeHtml
-from app.modules.notifications.dispatchers.whatsapp_dispatcher import TwilioWhatsAppDispatcher
 from app.modules.notifications.models.notification_template import NotificationTemplate
 from app.modules.notifications.schemas.fallback_dto import FallbackAlertContext
 from app.modules.crm.models.student_models import Student
@@ -42,7 +41,6 @@ class BaseNotificationService:
     def __init__(self, repo: NotificationRepository):
         self._repo = repo
         self._email = GmailEmailDispatcher()
-        self._whatsapp = TwilioWhatsAppDispatcher()
         self._background_tasks: set = set()
 
     # ── Session helper ───────────────────────────────────────────────────────
@@ -305,10 +303,10 @@ class BaseNotificationService:
         
         Args:
             template: Notification template
-            channel: "EMAIL" or "WHATSAPP"
+            channel: "EMAIL"
             recipient_type: "PARENT" or "EMPLOYEE" (must match DB CHECK constraint)
             recipient_id: ID of recipient
-            contact: Email address or phone number
+            contact: Email address
             variables: Template variable substitutions
             attachments: Optional list of (filename, bytes, mimetype) for email attachments
         """
@@ -339,11 +337,12 @@ class BaseNotificationService:
         except Exception as log_error:
             logger.warning(f"Failed to create notification log: {log_error}")
         
-        # Dispatch (WhatsApp disabled - email only for now)
+        # Email is the only channel. Legacy WHATSAPP templates are skipped and
+        # marked success so they are never retried.
         success, error = False, "Unknown channel"
         if channel == "WHATSAPP":
-            logger.info(f"WhatsApp notifications disabled - skipping message to {recipient_type} {recipient_id}")
-            success = True  # Mark as success to avoid retry attempts
+            logger.info(f"WhatsApp removed - skipping message to {recipient_type} {recipient_id}")
+            success, error = True, None
         elif channel == "EMAIL":
             success, error = await self._email.send(contact, body, subject, attachments)
         

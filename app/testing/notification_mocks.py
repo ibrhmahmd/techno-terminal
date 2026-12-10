@@ -1,6 +1,6 @@
 """
 Mock dispatchers and repositories for notification testing.
-Captures sent messages in-memory for assertion without real SMTP/Twilio.
+Captures sent messages in-memory for assertion without real SMTP.
 """
 from datetime import date, datetime
 from typing import Optional, Any
@@ -33,23 +33,6 @@ class MockEmailDispatcher:
 
     def clear(self):
         self.sent_emails.clear()
-
-
-class MockWhatsAppDispatcher:
-    """Captures sent WhatsApp messages in-memory instead of sending via Twilio."""
-
-    def __init__(self):
-        self.sent_messages: list[dict] = []
-
-    def send(self, recipient: str, body: str, subject: Optional[str] = None):
-        self.sent_messages.append({
-            "recipient": recipient, "body": body, "subject": subject,
-            "sent_at": utc_now(),
-        })
-        return True, None
-
-    def clear(self):
-        self.sent_messages.clear()
 
 
 class _MockLog:

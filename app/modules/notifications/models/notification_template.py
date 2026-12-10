@@ -16,8 +16,8 @@ class NotificationTemplate(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(unique=True, description="Internal identifier for the template, e.g., 'absence_alert'")
-    channel: str = Field(description="'WHATSAPP' or 'EMAIL'")
-    subject: Optional[str] = Field(default=None, description="Email subject, ignored for WhatsApp")
+    channel: str = Field(description="'EMAIL' (legacy rows may hold 'WHATSAPP')")
+    subject: Optional[str] = Field(default=None, description="Email subject")
     body: str = Field(description="Body of the notification, with {{variable}} placeholders")
     variables: list[str] = Field(
         sa_column=Column(ARRAY(String), nullable=False),

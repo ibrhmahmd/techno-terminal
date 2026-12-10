@@ -23,7 +23,7 @@ Pinned quirks (pinned, not endorsed)
 
 Run
 ---
-GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/attendance/tests/characterization/test_attendance_api.py -q -p no:cacheprovider
+GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/attendance/tests/characterization/test_attendance_api.py -q -p no:cacheprovider
 """
 
 from datetime import date

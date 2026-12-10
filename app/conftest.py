@@ -3,13 +3,11 @@ Test configuration and shared fixtures.
 """
 import os
 
-# Tests must never send real email or SMS: blank the messaging credentials
+# Tests must never send real email: blank the messaging credentials
 # before the app (and its settings) are imported.
 for _name in (
     "GMAIL_SENDER_ADDRESS",
     "GMAIL_APP_PASSWORD",
-    "TWILIO_ACCOUNT_SID",
-    "TWILIO_AUTH_TOKEN",
 ):
     os.environ[_name] = ""
 
@@ -40,22 +38,17 @@ def dispatch_recorder(request, monkeypatch):
     import smtplib
 
     from app.modules.notifications.dispatchers.email_dispatcher import GmailEmailDispatcher
-    from app.modules.notifications.dispatchers.whatsapp_dispatcher import TwilioWhatsAppDispatcher
-    from app.testing.notification_mocks import MockEmailDispatcher, MockWhatsAppDispatcher
+    from app.testing.notification_mocks import MockEmailDispatcher
 
-    email, whatsapp = MockEmailDispatcher(), MockWhatsAppDispatcher()
+    email = MockEmailDispatcher()
     if request.node.get_closest_marker("real_dispatchers") is None:
         monkeypatch.setattr(
             GmailEmailDispatcher, "send",
             lambda self, *a, **kw: email.send(*a, **kw),
         )
-        monkeypatch.setattr(
-            TwilioWhatsAppDispatcher, "send",
-            lambda self, *a, **kw: whatsapp.send(*a, **kw),
-        )
     monkeypatch.setattr(smtplib, "SMTP_SSL", _smtp_blocked)
     monkeypatch.setattr(smtplib, "SMTP", _smtp_blocked)
-    return email, whatsapp
+    return email
 
 
 @pytest.fixture(autouse=True)

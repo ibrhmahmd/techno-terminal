@@ -11,7 +11,7 @@
 #   scripts/local_test_db.sh down    # remove the container
 #
 # Writes .env.test.local (a copy of .env.staging with DATABASE_URL swapped, LOGFIRE_TOKEN and the staging-deployment-only APP_ENVIRONMENT, STAGING_PROJECT_REF, E2E_PURGE_SECRET and FRONTEND_BASE_URL dropped and the
-# Gmail/Twilio credentials replaced by dummies so tests cannot send real messages) for config.py to pick up. Supabase keys are never printed.
+# Gmail credentials replaced by dummies so tests cannot send real messages) for config.py to pick up. Supabase keys are never printed.
 # =============================================================================
 set -euo pipefail
 
@@ -134,9 +134,6 @@ write_local_env() {
     awk -v url="$url" '/^DATABASE_URL=/{print "DATABASE_URL=" url; next} /^LOGFIRE_TOKEN=/{next} /^(APP_ENVIRONMENT|STAGING_PROJECT_REF|E2E_PURGE_SECRET|FRONTEND_BASE_URL)=/{next}
         /^GMAIL_SENDER_ADDRESS=/{print "GMAIL_SENDER_ADDRESS=test-sender@example.invalid"; next}
         /^GMAIL_APP_PASSWORD=/{print "GMAIL_APP_PASSWORD=dummy"; next}
-        /^TWILIO_ACCOUNT_SID=/{print "TWILIO_ACCOUNT_SID=ACdummy"; next}
-        /^TWILIO_AUTH_TOKEN=/{print "TWILIO_AUTH_TOKEN=dummy"; next}
-        /^TWILIO_WHATSAPP_FROM=/{print "TWILIO_WHATSAPP_FROM=whatsapp:+10000000000"; next}
         {print}' \
         "$ENV_FILE" > "$tmp"
     mv "$tmp" "$LOCAL_ENV"

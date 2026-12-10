@@ -14,7 +14,7 @@ class NotificationLog(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     template_id: Optional[int] = Field(default=None, foreign_key="notification_templates.id")
-    channel: str = Field(description="'WHATSAPP' or 'EMAIL'")
+    channel: str = Field(description="'EMAIL' (legacy rows may hold 'WHATSAPP')")
     recipient_type: str = Field(description="'PARENT' or 'EMPLOYEE'")
     recipient_id: int = Field(description="Foreign key to the recipient's main table")
     recipient_contact: str = Field(description="Phone or email at the time of send")

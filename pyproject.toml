@@ -18,7 +18,6 @@ dependencies = [
     "httpx>=0.24.0",
     "supabase>=2.0.0,<3",
     "pyjwt[crypto]>=2.10,<3",
-    "twilio",
     "fpdf2>=2.8.0",
     "reportlab>=4.0.0",
     "logfire>=5.1.0,<6",
@@ -47,5 +46,5 @@ addopts = "--import-mode=importlib"
 xfail_strict = true
 markers = [
     "supabase: needs real Supabase auth/API (Supabase staging project)",
-    "real_dispatchers: exercises the real email/WhatsApp dispatcher code (it patches smtplib/Twilio itself)",
+    "real_dispatchers: exercises the real email dispatcher code (it patches smtplib itself)",
 ]

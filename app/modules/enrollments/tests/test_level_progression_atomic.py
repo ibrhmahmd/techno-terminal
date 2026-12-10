@@ -15,7 +15,7 @@ is deleted in teardown so the file is rerunnable.
 
 Run
 ---
-GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= \
+GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= \
 SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python \
 -m pytest app/modules/enrollments/tests/test_level_progression_atomic.py -q -p no:cacheprovider
 """
