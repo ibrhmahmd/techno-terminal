@@ -1,5 +1,5 @@
 from typing import Optional, Tuple, List
-from sqlmodel import Session, select, func
+from sqlmodel import Session, select, func, delete
 from sqlalchemy import or_, text
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -402,6 +402,26 @@ class StudentRepository:
         self._session.add(link)
         self._session.flush()
         return link
+
+    def link_parent_if_absent(self, student_id: int, parent_id: int) -> None:
+        """Idempotent link; no ON CONFLICT because prod's student_parents may lack the PK (#231)."""
+        exists = self._session.exec(
+            select(StudentParent.student_id).where(
+                StudentParent.student_id == student_id,
+                StudentParent.parent_id == parent_id,
+            )
+        ).first()
+        if exists is None:
+            self.link_parent(student_id=student_id, parent_id=parent_id)
+
+    def unlink_parent(self, student_id: int, parent_id: int) -> None:
+        """Remove the link if present (no-op otherwise)."""
+        self._session.exec(
+            delete(StudentParent).where(
+                StudentParent.student_id == student_id,
+                StudentParent.parent_id == parent_id,
+            )
+        )
 
     def get_student_parents(self, student_id: int) -> list["StudentParent"]:
         """Get all parent links for a student."""

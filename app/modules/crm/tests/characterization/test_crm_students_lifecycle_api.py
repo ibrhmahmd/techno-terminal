@@ -750,3 +750,48 @@ def test_lifecycle_write_endpoints_require_admin_role(client_with_uow, override_
         headers=mock_admin_headers,
     )
     assert r.status_code == 200
+
+# ── POST / DELETE /crm/students/{student_id}/parents/{parent_id} (#331) ────────
+
+
+def _parent_ids(client, student_id, headers):
+    r = client.get(f"/api/v1/crm/students/{student_id}/parents", headers=headers)
+    return [p["id"] for p in r.json()["data"]]
+
+
+def test_link_and_unlink_parent_is_idempotent(client_with_uow, override_auth, mock_admin_headers, db_session):
+    student = _make_student(db_session)
+    parent = _make_parent(db_session)
+    url = f"/api/v1/crm/students/{student.id}/parents/{parent.id}"
+
+    for _ in range(2):  # second call: already linked
+        r = client_with_uow.post(url, headers=mock_admin_headers)
+        assert r.status_code == 200
+        assert r.json()["success"] is True and r.json()["data"] is None
+        assert _parent_ids(client_with_uow, student.id, mock_admin_headers) == [parent.id]
+
+    for _ in range(2):  # second call: not linked
+        r = client_with_uow.delete(url, headers=mock_admin_headers)
+        assert r.status_code == 200
+        assert r.json()["success"] is True and r.json()["data"] is None
+        assert _parent_ids(client_with_uow, student.id, mock_admin_headers) == []
+
+
+def test_link_unlink_parent_unknown_ids_are_404(client_with_uow, override_auth, mock_admin_headers, db_session):
+    student = _make_student(db_session)
+    parent = _make_parent(db_session)
+    deleted = _make_student(db_session, deleted_at=utc_now())
+
+    for method in (client_with_uow.post, client_with_uow.delete):
+        for sid, pid in ((999999999, parent.id), (student.id, 999999999), (deleted.id, parent.id)):
+            r = method(f"/api/v1/crm/students/{sid}/parents/{pid}", headers=mock_admin_headers)
+            assert r.status_code == 404
+            assert r.json()["error"] == "NotFoundError"
+
+
+def test_link_unlink_parent_require_auth(client_with_uow):
+    from app.api.deps import get_current_user
+
+    client_with_uow.app.dependency_overrides.pop(get_current_user, None)
+    assert client_with_uow.post("/api/v1/crm/students/1/parents/1").status_code == 401
+    assert client_with_uow.delete("/api/v1/crm/students/1/parents/1").status_code == 401
