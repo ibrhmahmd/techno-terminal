@@ -53,7 +53,7 @@ def _create_employee(client, headers: dict, **overrides) -> dict:
 
 
 def _seed_linked_user(db_session, employee_id: int) -> User:
-    """Create a local login and bind it 1:1 to the employee (both FK sides)."""
+    """Create a local login and bind it to the employee (users.employee_id)."""
     tag = _unique()
     user = User(
         username=f"del-{tag}@staff.test",
@@ -65,10 +65,7 @@ def _seed_linked_user(db_session, employee_id: int) -> User:
     db_session.add(user)
     db_session.flush()
 
-    employee = db_session.get(Employee, employee_id)
-    employee.user_id = user.id
     user.employee_id = employee_id
-    db_session.add(employee)
     db_session.add(user)
     db_session.commit()
     return user
@@ -167,9 +164,6 @@ class TestDeleteLifecycle:
         refreshed_user = db_session.get(User, user.id)
         assert refreshed_user.is_active is False
         assert refreshed_user.employee_id == emp["id"]
-
-        refreshed_emp = db_session.get(Employee, emp["id"])
-        assert refreshed_emp.user_id == user.id
 
     def test_double_delete_returns_uniform_404(
         self, client, mock_admin_headers, override_auth

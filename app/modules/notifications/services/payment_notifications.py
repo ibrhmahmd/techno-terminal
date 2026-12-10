@@ -156,7 +156,7 @@ class PaymentNotificationService(BaseNotificationService):
                     processed_by_name = user.username.split('@')[0] if user.username else f"User {user.id}"
                     processed_by_role = str(getattr(user, 'role', 'Admin'))
                     # Attempt to fetch Employee
-                    stmt_emp = select(Employee).where(Employee.user_id == user.id)
+                    stmt_emp = select(Employee).where(Employee.id == user.employee_id)
                     employee = session.exec(stmt_emp).first()
                     if employee:
                         processed_by_name = employee.full_name

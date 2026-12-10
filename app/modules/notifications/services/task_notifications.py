@@ -223,13 +223,10 @@ class TaskNotificationService(BaseNotificationService):
             if not employee or not employee.email:
                 return
 
-            # Don't notify if the employee themselves commented (matched via user_id)
-            # We compare assigned employee's linked user id — skip if same user
-            # (best-effort; employee.user_id may be None for older records)
-            if getattr(employee, "user_id", None) and employee.user_id == author_user_id:
-                return
-
             author = session.get(User, author_user_id)
+            # Don't email the assignee about their own comment (#186).
+            if author and author.employee_id == employee.id:
+                return
             author_name = author.username if author else "Someone"
 
             variables = {
