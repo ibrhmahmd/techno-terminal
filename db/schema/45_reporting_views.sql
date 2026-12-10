@@ -408,7 +408,7 @@ SELECT 'Migration 074 applied successfully — 10 audit views created' AS status
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_finance_monthly_revenue WITH (security_invoker = on) AS
 SELECT
-    date_trunc('month', r.paid_at)::date                                      AS month,
+    date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date                                      AS month,
     COUNT(DISTINCT r.id)                                                       AS receipt_count,
     COUNT(p.id)                                                                AS payment_line_count,
     COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0) AS gross_collected,
@@ -420,7 +420,7 @@ SELECT
 FROM payments p
 JOIN receipts r ON r.id = p.receipt_id
 WHERE p.deleted_at IS NULL
-GROUP BY date_trunc('month', r.paid_at)
+GROUP BY date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')
 ORDER BY month;
 
 COMMENT ON VIEW v_finance_monthly_revenue IS
@@ -553,14 +553,14 @@ COMMENT ON VIEW v_finance_collection_rate_by_group IS
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_finance_payment_method_breakdown WITH (security_invoker = on) AS
 SELECT
-    date_trunc('month', r.paid_at)::date                                       AS month,
+    date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date                                       AS month,
     r.payment_method,
     COUNT(DISTINCT r.id)                                                        AS receipt_count,
     COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'), 0)   AS amount_collected
 FROM payments p
 JOIN receipts r ON r.id = p.receipt_id
 WHERE p.deleted_at IS NULL
-GROUP BY date_trunc('month', r.paid_at), r.payment_method
+GROUP BY date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo'), r.payment_method
 ORDER BY month DESC, amount_collected DESC;
 
 COMMENT ON VIEW v_finance_payment_method_breakdown IS
@@ -668,25 +668,25 @@ COMMENT ON VIEW v_finance_part_time_group_allocation IS
 CREATE OR REPLACE VIEW v_finance_total_payroll_vs_revenue WITH (security_invoker = on) AS
 WITH months AS (
     -- generate months covered by actual payment data
-    SELECT DISTINCT date_trunc('month', r.paid_at)::date AS month
+    SELECT DISTINCT date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date AS month
     FROM payments p
     JOIN receipts r ON r.id = p.receipt_id
     WHERE p.deleted_at IS NULL
 ),
 monthly_revenue AS (
     SELECT
-        date_trunc('month', r.paid_at)::date                                   AS month,
+        date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date                                   AS month,
         COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
           - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
                                                                                AS net_revenue
     FROM payments p
     JOIN receipts r ON r.id = p.receipt_id
     WHERE p.deleted_at IS NULL
-    GROUP BY date_trunc('month', r.paid_at)
+    GROUP BY date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')
 ),
 monthly_contract_cost AS (
     SELECT
-        date_trunc('month', COALESCE(gl.effective_from, NOW()))::date          AS month,
+        date_trunc('month', COALESCE(gl.effective_from, NOW()) AT TIME ZONE 'Africa/Cairo')::date          AS month,
         SUM(
             COALESCE(lr.revenue, 0) * emp.contract_percentage / 100
         )                                                                      AS contract_cost
@@ -700,7 +700,7 @@ monthly_contract_cost AS (
                              AND p.transaction_type = 'payment'
         WHERE e.group_id = gl.group_id AND e.level_number = gl.level_number
     ) lr ON true
-    GROUP BY date_trunc('month', COALESCE(gl.effective_from, NOW()))
+    GROUP BY date_trunc('month', COALESCE(gl.effective_from, NOW()) AT TIME ZONE 'Africa/Cairo')
 ),
 fixed_monthly_cost AS (
     -- full-time + part-time monthly salaries (fixed cost, same every month)
@@ -995,8 +995,8 @@ SELECT
 -- §1.1 New students per month
 CREATE OR REPLACE VIEW v_bi_new_students_monthly WITH (security_invoker = on) AS
 SELECT
-    to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
-    date_trunc('month', created_at)::date               AS month_date,
+    to_char(date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM') AS month,
+    date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo')::date               AS month_date,
     count(*)                                            AS new_students
 FROM students
 WHERE deleted_at IS NULL
@@ -1089,8 +1089,8 @@ COMMENT ON VIEW v_bi_waiting_list_summary IS
 -- §2.2 Waiting list by join month
 CREATE OR REPLACE VIEW v_bi_waiting_list_by_month WITH (security_invoker = on) AS
 SELECT
-    to_char(date_trunc('month', created_at), 'YYYY-MM') AS joined_month,
-    date_trunc('month', created_at)::date                AS joined_month_date,
+    to_char(date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM') AS joined_month,
+    date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo')::date                AS joined_month_date,
     count(*)                                             AS waiting_students
 FROM students
 WHERE status = 'waiting'
@@ -1148,8 +1148,8 @@ COMMENT ON VIEW v_bi_waiting_conversion_stats IS
 -- §3.1 Monthly revenue (payments only, no refunds)
 CREATE OR REPLACE VIEW v_bi_monthly_revenue WITH (security_invoker = on) AS
 SELECT
-    to_char(date_trunc('month', created_at), 'YYYY-MM')                AS month,
-    date_trunc('month', created_at)::date                              AS month_date,
+    to_char(date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM')                AS month,
+    date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo')::date                              AS month_date,
     count(*) FILTER (WHERE transaction_type = 'payment')               AS num_payments,
     coalesce(sum(amount) FILTER (WHERE transaction_type = 'payment'), 0) AS revenue
 FROM payments

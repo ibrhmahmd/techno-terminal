@@ -751,3 +751,35 @@ def test_send_receipt_rejects_whatsapp(client_with_uow, override_auth, mock_admi
 
     assert r.status_code == 422
     assert "WhatsApp is not supported" in r.text
+
+
+def test_monthly_views_bucket_by_cairo_month(
+    client_with_uow, override_auth, mock_admin_headers, db_session, noop_notifications, uow
+):
+    """#323: 2026-01-31 23:30 UTC is 2026-02-01 01:30 in Cairo, so it counts in February."""
+
+    def net(month):
+        return uow.session.execute(
+            text("SELECT COALESCE(sum(net_revenue), 0) FROM v_finance_monthly_revenue WHERE month = :m"),
+            {"m": month},
+        ).scalar_one()
+
+    def by_method(month, method):
+        return uow.session.execute(
+            text(
+                "SELECT COALESCE(sum(amount_collected), 0) FROM v_finance_payment_method_breakdown "
+                "WHERE month = :m AND payment_method = :pm"
+            ),
+            {"m": month, "pm": method},
+        ).scalar_one()
+
+    jan, feb = date(2026, 1, 1), date(2026, 2, 1)
+    before = (net(jan), net(feb), by_method(jan, "cash"), by_method(feb, "cash"))
+    _, _, student, enrollment = _seed_enrollment(db_session)
+    created = _create_receipt(client_with_uow, mock_admin_headers, student, enrollment, amount=33.0).json()["data"]
+    uow.session.execute(
+        text("UPDATE receipts SET paid_at = :t, payment_method = 'cash' WHERE id = :id"),
+        {"t": datetime(2026, 1, 31, 23, 30, tzinfo=timezone.utc), "id": created["receipt_id"]},
+    )
+    after = (net(jan), net(feb), by_method(jan, "cash"), by_method(feb, "cash"))
+    assert [a - b for a, b in zip(after, before)] == [0, 33, 0, 33]
