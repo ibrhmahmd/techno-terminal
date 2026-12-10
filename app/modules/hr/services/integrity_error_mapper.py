@@ -12,7 +12,6 @@ _CONSTRAINT_FIELD_MAP = {
     "uq_employees_email": "email",
     "uq_employees_national_id": "national_id",
     "uq_employees_phone": "phone",
-    "uq_employees_user_id": "user_id",
 }
 
 

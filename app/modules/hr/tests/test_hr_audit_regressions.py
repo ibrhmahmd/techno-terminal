@@ -347,8 +347,9 @@ class TestF03ZeroPartialStateOnMidwayFailure:
         ).first()
         assert leaked is None, "no partial local user row may persist"
 
-        emp_row = db_session.get(Employee, employee_id)
-        assert emp_row.user_id is None, "employee must remain unlinked"
+        assert not db_session.exec(
+            select(UserModel).where(UserModel.employee_id == employee_id)
+        ).first(), "employee must remain unlinked"
 
     def test_post_provision_failure_compensates_and_leaves_no_rows(
         self, client, mock_admin_headers, override_auth, db_session, monkeypatch
@@ -398,8 +399,9 @@ class TestF03ZeroPartialStateOnMidwayFailure:
         ).first()
         assert leaked is None, "no partial local user row may persist"
 
-        emp_row = db_session.get(Employee, employee_id)
-        assert emp_row.user_id is None, "employee must remain unlinked"
+        assert not db_session.exec(
+            select(UserModel).where(UserModel.employee_id == employee_id)
+        ).first(), "employee must remain unlinked"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -496,8 +498,8 @@ class TestFR008SecondAccountRefusal:
         db_session.commit()
         db_session.refresh(user)
 
-        emp.user_id = user.id
-        db_session.add(emp)
+        user.employee_id = emp.id
+        db_session.add(user)
         db_session.commit()
 
         class _ExplodingAdmin:

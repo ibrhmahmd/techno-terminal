@@ -113,7 +113,6 @@ def seed_database(session: Session) -> dict[str, Any]:
         is_graduate=True,
         job_title="Instructor",
         employment_type="full_time",
-        user_id=admin_user.id,
     )
     session.add(employee)
     session.flush()

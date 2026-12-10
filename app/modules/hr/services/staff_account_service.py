@@ -86,7 +86,6 @@ class StaffAccountService:
             ) from exc
 
         try:
-            employee.user_id = user.id
             self._uow.flush()
             self._uow.commit()
         except Exception as exc:
