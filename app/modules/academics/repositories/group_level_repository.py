@@ -58,14 +58,6 @@ def list_group_levels(
     return session.exec(stmt).all()
 
 
-def update_group_level(session: Session, level: GroupLevel) -> GroupLevel:
-    """Update a group level (limited fields allowed)."""
-    apply_update_audit(level)
-    session.add(level)
-    session.flush()
-    return level
-
-
 def complete_group_level(
     session: Session, group_id: int, level_number: int
 ) -> GroupLevel | None:
