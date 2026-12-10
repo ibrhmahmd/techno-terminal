@@ -64,15 +64,16 @@ class ReportsRepository:
 
     def _fetch_revenue(self, target_date: date) -> float:
         try:
-            stmt = text("""
-                SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
-                     - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue
-                FROM receipts r
-                JOIN payments p ON p.receipt_id = r.id
-                WHERE (COALESCE(r.paid_at, r.created_at) AT TIME ZONE 'Africa/Cairo')::date = :target_date
-            """)
-            result = self._session.execute(stmt, {"target_date": target_date}).scalar()
-            return float(result or 0.0)
+            with self._session.begin_nested():  # a failed query must not abort the session
+                stmt = text("""
+                    SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
+                         - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue
+                    FROM receipts r
+                    JOIN payments p ON p.receipt_id = r.id
+                    WHERE (COALESCE(r.paid_at, r.created_at) AT TIME ZONE 'Africa/Cairo')::date = :target_date
+                """)
+                result = self._session.execute(stmt, {"target_date": target_date}).scalar()
+                return float(result or 0.0)
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch daily revenue: {e}")
             return 0.0
@@ -151,96 +152,99 @@ class ReportsRepository:
 
     def _fetch_instructors(self, target_date: date) -> list[str]:
         try:
-            instructor_stmt = text("""
-                SELECT DISTINCT e.full_name
-                FROM sessions s
-                JOIN employees e ON s.actual_instructor_id = e.id
-                WHERE s.session_date = :target_date
-            """)
-            result = self._session.execute(instructor_stmt, {"target_date": target_date})
-            return [row[0] for row in result]
+            with self._session.begin_nested():  # a failed query must not abort the session
+                instructor_stmt = text("""
+                    SELECT DISTINCT e.full_name
+                    FROM sessions s
+                    JOIN employees e ON s.actual_instructor_id = e.id
+                    WHERE s.session_date = :target_date
+                """)
+                result = self._session.execute(instructor_stmt, {"target_date": target_date})
+                return [row[0] for row in result]
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch instructors: {e}")
             return []
 
     def _fetch_session_details(self, target_date: date) -> list[SessionDetailItem]:
         try:
-            session_stmt = text("""
-                SELECT s.id, s.start_time, s.end_time,
-                       COALESCE(e.full_name, '') AS instructor_name
-                FROM sessions s
-                LEFT JOIN employees e ON s.actual_instructor_id = e.id
-                WHERE s.session_date = :target_date
-                  AND s.status = 'completed'
-                ORDER BY s.id
-            """)
-            sessions = self._session.execute(session_stmt, {"target_date": target_date}).all()
+            with self._session.begin_nested():  # a failed query must not abort the session
+                session_stmt = text("""
+                    SELECT s.id, s.start_time, s.end_time,
+                           COALESCE(e.full_name, '') AS instructor_name
+                    FROM sessions s
+                    LEFT JOIN employees e ON s.actual_instructor_id = e.id
+                    WHERE s.session_date = :target_date
+                      AND s.status = 'completed'
+                    ORDER BY s.id
+                """)
+                sessions = self._session.execute(session_stmt, {"target_date": target_date}).all()
 
-            session_ids = [row[0] for row in sessions]
-            if not session_ids:
-                return []
+                session_ids = [row[0] for row in sessions]
+                if not session_ids:
+                    return []
 
-            attend_stmt = text("""
-                SELECT a.session_id, a.status,
-                       COALESCE(st.full_name, 'Unknown') AS student_name
-                FROM attendance a
-                LEFT JOIN students st ON a.student_id = st.id
-                WHERE a.session_id = ANY(:session_ids)
-                ORDER BY a.session_id
-            """)
-            attend_rows = self._session.execute(attend_stmt, {"session_ids": session_ids}).all()
+                attend_stmt = text("""
+                    SELECT a.session_id, a.status,
+                           COALESCE(st.full_name, 'Unknown') AS student_name
+                    FROM attendance a
+                    LEFT JOIN students st ON a.student_id = st.id
+                    WHERE a.session_id = ANY(:session_ids)
+                    ORDER BY a.session_id
+                """)
+                attend_rows = self._session.execute(attend_stmt, {"session_ids": session_ids}).all()
 
-            attendance_map: dict[int, dict[str, list[str]]] = {}
-            counts_map: dict[int, dict[str, int]] = {}
-            for sid in session_ids:
-                attendance_map[sid] = {"present": [], "absent": []}
-                counts_map[sid] = {"present": 0, "absent": 0, "cancelled": 0}
+                attendance_map: dict[int, dict[str, list[str]]] = {}
+                counts_map: dict[int, dict[str, int]] = {}
+                for sid in session_ids:
+                    attendance_map[sid] = {"present": [], "absent": []}
+                    counts_map[sid] = {"present": 0, "absent": 0, "cancelled": 0}
 
-            for attend_sid, status, student_name in attend_rows:
-                if status in ("present", "absent"):
-                    attendance_map[attend_sid][status].append(student_name)
-                if status in counts_map.get(attend_sid, {}):
-                    counts_map[attend_sid][status] += 1
-                elif status == "cancelled" and attend_sid in counts_map:
-                    counts_map[attend_sid]["cancelled"] += 1
+                for attend_sid, status, student_name in attend_rows:
+                    if status in ("present", "absent"):
+                        attendance_map[attend_sid][status].append(student_name)
+                    if status in counts_map.get(attend_sid, {}):
+                        counts_map[attend_sid][status] += 1
+                    elif status == "cancelled" and attend_sid in counts_map:
+                        counts_map[attend_sid]["cancelled"] += 1
 
-            details = []
-            for row in sessions:
-                sid, start_time, end_time, instructor_name = row
-                session_time = f"{start_time.strftime('%H:%M')} - {end_time.strftime('%H:%M')}"
-                c = counts_map.get(sid, {"present": 0, "absent": 0, "cancelled": 0})
-                a = attendance_map.get(sid, {"present": [], "absent": []})
-                details.append(SessionDetailItem(
-                    instructor_name=instructor_name,
-                    session_time=session_time,
-                    present_count=c["present"],
-                    absent_count=c["absent"],
-                    cancelled_count=c["cancelled"],
-                    student_names_present=", ".join(a["present"]),
-                    student_names_absent=", ".join(a["absent"]),
-                ))
+                details = []
+                for row in sessions:
+                    sid, start_time, end_time, instructor_name = row
+                    session_time = f"{start_time.strftime('%H:%M')} - {end_time.strftime('%H:%M')}"
+                    c = counts_map.get(sid, {"present": 0, "absent": 0, "cancelled": 0})
+                    a = attendance_map.get(sid, {"present": [], "absent": []})
+                    details.append(SessionDetailItem(
+                        instructor_name=instructor_name,
+                        session_time=session_time,
+                        present_count=c["present"],
+                        absent_count=c["absent"],
+                        cancelled_count=c["cancelled"],
+                        student_names_present=", ".join(a["present"]),
+                        student_names_absent=", ".join(a["absent"]),
+                    ))
 
-            return details
+                return details
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch session details: {e}")
             return []
 
     def _fetch_instructor_summary(self, target_date: date) -> list[InstructorSummaryItem]:
         try:
-            stmt = text("""
-                SELECT e.full_name, COUNT(s.id) AS session_count
-                FROM sessions s
-                JOIN employees e ON s.actual_instructor_id = e.id
-                WHERE s.session_date = :target_date
-                  AND s.status = 'completed'
-                GROUP BY e.full_name
-                ORDER BY session_count DESC
-            """)
-            result = self._session.execute(stmt, {"target_date": target_date})
-            return [
-                InstructorSummaryItem(instructor_name=row[0], session_count=row[1])
-                for row in result
-            ]
+            with self._session.begin_nested():  # a failed query must not abort the session
+                stmt = text("""
+                    SELECT e.full_name, COUNT(s.id) AS session_count
+                    FROM sessions s
+                    JOIN employees e ON s.actual_instructor_id = e.id
+                    WHERE s.session_date = :target_date
+                      AND s.status = 'completed'
+                    GROUP BY e.full_name
+                    ORDER BY session_count DESC
+                """)
+                result = self._session.execute(stmt, {"target_date": target_date})
+                return [
+                    InstructorSummaryItem(instructor_name=row[0], session_count=row[1])
+                    for row in result
+                ]
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch instructor summary: {e}")
             return []
@@ -278,7 +282,7 @@ class ReportsRepository:
             ]
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch session-3 unpaid attendees: {e}")
-            return []
+            raise
 
     def fetch_cumulative_unpaid(self, as_of_date: date) -> list[UnpaidAttendeeItem]:
         """All active enrollments with 3+ attended sessions and a negative balance."""
@@ -319,7 +323,7 @@ class ReportsRepository:
             ]
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch cumulative unpaid attendees: {e}")
-            return []
+            raise
 
     def fetch_tomorrow_preview(self, today: date) -> TomorrowPreviewDTO:
         """Sessions scheduled for tomorrow with unpaid attendee alerts."""
@@ -383,10 +387,7 @@ class ReportsRepository:
             )
         except SQLAlchemyError as e:
             logger.warning(f"Could not fetch tomorrow preview: {e}")
-            return TomorrowPreviewDTO(
-                session_count=0, expected_student_count=0,
-                unpaid_attendees=[], has_sessions=False
-            )
+            raise
 
     # ── Period (weekly / monthly) aggregates ──────────────────────────────────
 
@@ -394,6 +395,7 @@ class ReportsRepository:
         session = self._session
 
         # 1. Session Details
+        sp = self._session.begin_nested()  # a failed section must not abort the session
         try:
             session_stmt = text("""
                 SELECT s.id, s.start_time, s.end_time, s.session_date,
@@ -443,10 +445,13 @@ class ReportsRepository:
                         student_names_present=", ".join(a["present"]),
                         student_names_absent=", ".join(a["absent"]),
                     ))
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             logger.warning(f"Could not populate session arrays: {e}")
 
         # 2. Payments
+        sp = self._session.begin_nested()  # a failed section must not abort the session
         try:
             payment_stmt = text("""
                 SELECT p.amount, p.payment_type,
@@ -481,10 +486,13 @@ class ReportsRepository:
                     count=len(items),
                     items=items,
                 ))
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             logger.warning(f"Could not populate payment arrays: {e}")
 
         # 3. Debtors
+        sp = self._session.begin_nested()  # a failed section must not abort the session
         try:
             debtor_stmt = text("""
                 SELECT s.full_name AS student_name,
@@ -522,7 +530,9 @@ class ReportsRepository:
                     student_name=tr.student_name,
                     amount_owed=float(tr.amount_owed)
                 ))
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             logger.warning(f"Could not populate debtor arrays: {e}")
 
     def get_weekly_aggregates(self, week_start: date, week_end: date) -> PeriodReportAggregateDTO:
@@ -530,6 +540,7 @@ class ReportsRepository:
         
         dto = PeriodReportAggregateDTO()
         
+        sp = self._session.begin_nested()  # a failed section must not abort the session
         try:
             session = self._session
             # 1. Total Revenue (exclude voided payments)
@@ -665,8 +676,10 @@ class ReportsRepository:
 
             # 10. Populate Detailed Arrays
             self.populate_detailed_arrays(dto, week_start, week_end)
+            sp.commit()
 
         except Exception as e:
+            sp.rollback()
             logger.warning(f"Could not fetch weekly aggregates: {e}")
 
         return dto
@@ -676,6 +689,7 @@ class ReportsRepository:
         
         dto = PeriodReportAggregateDTO()
 
+        sp = self._session.begin_nested()  # a failed section must not abort the session
         try:
             session = self._session
             # 1. Total Revenue (exclude voided payments)
@@ -838,8 +852,10 @@ class ReportsRepository:
 
             # 10. Populate Detailed Arrays
             self.populate_detailed_arrays(dto, month_start, month_end)
+            sp.commit()
 
         except Exception as e:
+            sp.rollback()
             logger.warning(f"Could not fetch monthly aggregates: {e}")
 
         return dto
