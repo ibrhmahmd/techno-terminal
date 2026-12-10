@@ -638,3 +638,75 @@ class TestSession3Unpaid:
         assert owed(s) == [100.0]
         assert owed(t) == [50.0, 70.0]
         assert owed(u) == []
+
+
+class TestReportSectionIsolation:
+    """#249: a failed section query must not blank the sections after it."""
+
+    @staticmethod
+    def _bad_text(real_text, marker):
+        return lambda sql, *a, **k: real_text("SELECT * FROM no_such_table_249" if marker in sql else sql, *a, **k)
+
+    def test_failed_revenue_query_leaves_later_sections_populated(self, uow, monkeypatch):
+        from app.modules.notifications.repositories import reports_repository as rr
+        from app.testing.db_helpers import (
+            create_test_course, create_test_employee, create_test_group, create_test_session,
+        )
+
+        session, day = uow.session, date(2031, 4, 7)
+        emp = create_test_employee(session, full_name="Isolation Instructor 249")
+        group = create_test_group(session, create_test_course(session).id)
+        create_test_session(session, group.id, session_date=day, actual_instructor_id=emp.id, status="completed")
+        monkeypatch.setattr(rr, "text", self._bad_text(rr.text, "net_revenue"))
+
+        dto = rr.ReportsRepository(session).get_daily_aggregates(day)
+
+        assert dto.total_revenue == 0.0
+        assert "Isolation Instructor 249" in dto.instructors_list
+        assert [i.instructor_name for i in dto.instructor_summary] == ["Isolation Instructor 249"]
+        assert len(dto.session_details) == 1
+
+    def test_failed_period_section_keeps_session_usable(self, uow, monkeypatch):
+        from sqlalchemy import text
+        from app.modules.notifications.repositories import reports_repository as rr
+        from app.modules.notifications.schemas.report_dto import PeriodReportAggregateDTO
+
+        monkeypatch.setattr(rr, "text", self._bad_text(rr.text, "AS instructor_name"))
+        dto = PeriodReportAggregateDTO()
+
+        rr.ReportsRepository(uow.session).populate_detailed_arrays(dto, date(2031, 1, 1), date(2031, 1, 7))
+
+        assert dto.session_details == []
+        assert uow.session.execute(text("SELECT 1")).scalar() == 1
+
+    def test_first_unpaid_section_failing_does_not_blank_the_other_two(self, uow, monkeypatch):
+        from contextlib import contextmanager
+        from unittest.mock import Mock
+        from sqlalchemy import text
+        from app.modules.notifications.repositories.reports_repository import ReportsRepository
+        from app.modules.notifications.services import report_notifications as svc_mod
+        from app.testing.db_helpers import (
+            create_test_course, create_test_enrollment, create_test_group,
+            create_test_session, create_test_student,
+        )
+
+        session, day = uow.session, date(2031, 4, 7)
+        group = create_test_group(session, create_test_course(session).id)
+        create_test_session(session, group.id, session_date=date(2031, 4, 8))
+        create_test_enrollment(session, create_test_student(session).id, group.id, amount_due=100)
+
+        def broken(self, target_date):
+            session.execute(text("SELECT * FROM no_such_table_249"))
+
+        monkeypatch.setattr(ReportsRepository, "fetch_session3_unpaid", broken)
+        monkeypatch.setattr(svc_mod, "unit_of_work", contextmanager(lambda: (yield uow)))
+        svc = svc_mod.ReportNotificationService(Mock(), ledger=Mock())
+
+        aggregates = svc._fetch_daily_aggregates(day)
+
+        assert aggregates.unavailable_sections == ["today_unpaid"]
+        assert aggregates.tomorrow_preview.has_sessions
+        assert aggregates.tomorrow_preview.expected_student_count == 1
+        html = svc._build_variables(aggregates, day)
+        assert "Data unavailable." in html["debtors_section"]
+        assert "Data unavailable." not in html["tomorrow_preview_section"]
