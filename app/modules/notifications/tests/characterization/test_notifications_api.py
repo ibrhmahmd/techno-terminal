@@ -141,7 +141,7 @@ def test_get_logs_shape(client_with_uow, override_auth, mock_admin_headers):
     for log in body["data"]:
         assert set(log) == {
             "id", "template_id", "channel", "recipient_type", "recipient_id", "recipient_contact",
-            "subject", "body", "status", "error_message", "sent_at", "created_at",
+            "subject", "body", "status", "error_message", "sent_at", "created_at", "retry_count",
         }
 
 

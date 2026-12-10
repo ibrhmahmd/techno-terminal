@@ -18,6 +18,7 @@ class NotificationLogDTO(BaseModel):
     error_message: Optional[str]
     sent_at: Optional[datetime]
     created_at: datetime
+    retry_count: Optional[int] = None
 
 
 class BulkSendResultDTO(BaseModel):
