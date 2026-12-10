@@ -12838,6 +12838,11 @@
             "title": "Is Extra Session",
             "type": "boolean"
           },
+          "is_substitute": {
+            "default": false,
+            "title": "Is Substitute",
+            "type": "boolean"
+          },
           "level_number": {
             "title": "Level Number",
             "type": "integer"

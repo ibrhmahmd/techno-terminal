@@ -25,6 +25,7 @@ class SessionPublic(BaseModel):
     end_time: Optional[str] = None
     status: Optional[str] = None         # scheduled | completed | cancelled
     is_extra_session: bool = False
+    is_substitute: bool = False
     actual_instructor_id: Optional[int] = None
     notes: Optional[str] = None
 
