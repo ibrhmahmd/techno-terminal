@@ -1,4 +1,4 @@
-"""Install no-op notifier providers so no test can dispatch real email/SMS/WhatsApp.
+"""Install no-op notifier providers so no test can dispatch real email.
 
 Characterization tests that exercise write endpoints use this instead of letting the real
 adapters (which wrap the notification services) run.

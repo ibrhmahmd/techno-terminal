@@ -64,9 +64,6 @@ jobs:
           SUPABASE_URL=https://example.supabase.co
           SUPABASE_ANON_KEY=dummy
           SUPABASE_SERVICE_ROLE_KEY=dummy
-          TWILIO_ACCOUNT_SID=ACdummy
-          TWILIO_AUTH_TOKEN=dummy
-          TWILIO_WHATSAPP_FROM=whatsapp:+10000000000
           GMAIL_SENDER_ADDRESS=ci@example.com
           GMAIL_APP_PASSWORD=dummy
           INTERNAL_TRIGGER_SECRET=ci-secret

@@ -12,10 +12,9 @@ Supabase Auth, 12 business modules, plain-SQL migrations. Python `>=3.11,<3.13` 
 ## Required Env
 
 `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`,
 `GMAIL_SENDER_ADDRESS`, `GMAIL_APP_PASSWORD`.
 
-Optional: `AUTH_VERIFY_MODE` (`local` default, or `remote`; see Auth Flow). Optional PDF/receipt settings in `app/core/config.py`. `FRONTEND_BASE_URL` (the UI origin, e.g. `https://app.example.com`) is needed for invite emails: without it, `POST /admin/users/invite` creates the invite but sends no link (#148). `NOTIFICATION_ALLOWLIST` (comma-separated emails/phones): when set, email and WhatsApp go only to listed contacts and every other send is logged as suppressed (#290); set on staging to the owner's address, unset in production.
+Optional: `AUTH_VERIFY_MODE` (`local` default, or `remote`; see Auth Flow). Optional PDF/receipt settings in `app/core/config.py`. `FRONTEND_BASE_URL` (the UI origin, e.g. `https://app.example.com`) is needed for invite emails: without it, `POST /admin/users/invite` creates the invite but sends no link (#148). `NOTIFICATION_ALLOWLIST` (comma-separated emails): when set, email goes only to listed contacts and every other send is logged as suppressed (#290); set on staging to the owner's address, unset in production.
 
 ## Commands
 
@@ -126,7 +125,7 @@ Tests live with the code they test (#109): `app/modules/<module>/tests/` (API pi
 | Prod | production Supabase project (ID deliberately not recorded in this public repo) | Migrations only after the staging gate is green |
 
 - `.env.staging` (the Supabase staging project; was `.env.test` until #230) serves BOTH pytest and the server (`select_env_file` in `app/core/config.py` selects it when running under pytest or `TESTING=true`). Its `DATABASE_URL`, `SUPABASE_URL`, and keys must all point at the SAME project — `get_engine()` logs a warning on mismatch (`app/db/connection.py:_warn_on_project_mismatch`).
-- **Local gate (#28):** `scripts/local_test_db.sh up` spins up a throwaway `postgres:17` container (`techno-test-db`, `127.0.0.1:55432`), applies `db/schema.sql`, and writes `.env.test.local` (a copy of `.env.staging` with `DATABASE_URL` swapped, `LOGFIRE_TOKEN` and `APP_ENVIRONMENT` dropped, Gmail/Twilio credentials replaced by dummies). Under pytest, `config.py:select_env_file` prefers an explicit `TEST_ENV_FILE`, then `.env.test.local` if present, else `.env.staging`. The gate is `pytest -m "not supabase"` — it never touches Supabase. Resets are localhost/container only.
+- **Local gate (#28):** `scripts/local_test_db.sh up` spins up a throwaway `postgres:17` container (`techno-test-db`, `127.0.0.1:55432`), applies `db/schema.sql`, and writes `.env.test.local` (a copy of `.env.staging` with `DATABASE_URL` swapped, `LOGFIRE_TOKEN` and `APP_ENVIRONMENT` dropped, Gmail credentials replaced by dummies). Under pytest, `config.py:select_env_file` prefers an explicit `TEST_ENV_FILE`, then `.env.test.local` if present, else `.env.staging`. The gate is `pytest -m "not supabase"` — it never touches Supabase. Resets are localhost/container only.
 - **`supabase` marker:** registered in `pyproject.toml`. Tests that need real Supabase auth/API are either auto-marked (any test requesting the `admin_token` fixture, via the `pytest_collection_modifyitems` hook in `app/conftest.py`) or explicitly decorated `@pytest.mark.supabase`. Run them once per sprint against the Supabase staging project with `TEST_ENV_FILE=.env.staging pytest -m supabase`. No current test uses the `admin_token` fixture; if one does, generate a token with `TESTING=true TEST_ENV_FILE=.env.staging python scripts/get_test_jwt.py` (export it as `TEST_ADMIN_JWT`); without it, `admin_token` tests skip.
 - NEVER apply `db/schema.sql` or reset scripts to the Supabase staging DB (it holds restored data) — resets are localhost/CI-container only.
 - Suite rows persist on the Supabase staging DB by design; everything is uuid-tagged debris.

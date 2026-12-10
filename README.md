@@ -21,7 +21,7 @@
 │  ┌─────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌─────────────────┐ │
 │  │   CRM   │ │ Academics│ │  Finance │ │    HR    │ │  Notifications  │ │
 │  ├─────────┤ ├──────────┤ ├──────────┤ ├──────────┤ ├─────────────────┤ │
-│  │Students │ │ Courses  │ │ Receipts │ │Employees │ │  WhatsApp/SMS   │ │
+│  │Students │ │ Courses  │ │ Receipts │ │Employees │ │  (email only)   │ │
 │  │ Parents │ │  Groups  │ │ Payments │ │  Users   │ │     Email       │ │
 │  │ History │ │ Sessions │ │Reporting │ │Attendance│ │   Templates     │ │
 │  └─────────┘ └──────────┘ └──────────┘ └──────────┘ └─────────────────┘ │

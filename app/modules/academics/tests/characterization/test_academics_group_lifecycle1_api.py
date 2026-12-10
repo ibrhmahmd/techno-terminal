@@ -16,7 +16,7 @@ Buckets
   uuid-tagged names.
 * ``cancel_level`` and ``update_level`` really COMMIT; each test creates its own
   course/group/levels so reruns do not collide and shared rows are untouched.
-* No Supabase/Twilio/Gmail dependencies — academics endpoints do not need them.
+* No Supabase/Gmail dependencies — academics endpoints do not need them.
 
 Pinned quirks
 -------------
@@ -27,7 +27,7 @@ Pinned quirks
 
 Run
 ---
-GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/academics/tests/characterization/test_academics_group_lifecycle1_api.py -q -p no:cacheprovider
+GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/academics/tests/characterization/test_academics_group_lifecycle1_api.py -q -p no:cacheprovider
 """
 
 import uuid

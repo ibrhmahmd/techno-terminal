@@ -18,7 +18,7 @@ Buckets
   own sessions can see them, and their writes REALLY COMMIT.
 * Enrollment writes schedule notification background tasks. The
   ``noop_notifications`` fixture overrides the notifier port providers with an
-  in-memory no-op so no real mail/SMS dispatch (Gmail/Twilio) can run.
+  in-memory no-op so no real mail dispatch (Gmail) can run.
 
 Pinned quirks (pinned, not endorsed)
 ------------------------------------
@@ -30,7 +30,7 @@ Pinned quirks (pinned, not endorsed)
 
 Run
 ---
-GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/enrollments/tests/characterization/test_enrollments_crud_api.py -q -p no:cacheprovider
+GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/enrollments/tests/characterization/test_enrollments_crud_api.py -q -p no:cacheprovider
 """
 
 import uuid

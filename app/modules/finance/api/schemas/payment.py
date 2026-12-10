@@ -93,13 +93,15 @@ class PaymentDetailsResponse(BaseModel):
 
 class SendReceiptRequest(BaseModel):
     """Request to queue a receipt notification (method is validated but does not affect delivery)."""
-    method: str  # "whatsapp" or "email"
+    method: str  # only "email" is supported; the UI still sends "whatsapp" (rejected with 422)
     
     @field_validator('method')
     @classmethod
     def validate_method(cls, v: str) -> str:
-        if v not in ('whatsapp', 'email'):
-            raise ValueError('method must be "whatsapp" or "email"')
+        if v == 'whatsapp':
+            raise ValueError('WhatsApp is not supported')
+        if v != 'email':
+            raise ValueError('method must be "email"')
         return v
 
 

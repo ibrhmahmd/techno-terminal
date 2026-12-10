@@ -13,11 +13,11 @@ Buckets
   through the committed ``db_session`` fixture with uuid-tagged values.
 * Write endpoint (create, update) asserts response shape only and uses
   uuid-tagged values so reruns do not collide (their commits are real).
-* No Supabase/Twilio/Gmail dependencies — crm endpoints should not need them.
+* No Supabase/Gmail dependencies — crm endpoints should not need them.
 
 Run
 ---
-GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/crm/tests/characterization/test_crm_students_api.py -q -p no:cacheprovider
+GMAIL_SENDER_ADDRESS= GMAIL_APP_PASSWORD= SUPABASE_URL=http://127.0.0.1:9 /home/ibrahim/Desktop/techno-projects/techno-terminal/.venv/bin/python -m pytest app/modules/crm/tests/characterization/test_crm_students_api.py -q -p no:cacheprovider
 """
 
 import uuid

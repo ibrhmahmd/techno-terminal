@@ -11,7 +11,6 @@ from app.shared.datetime_utils import cairo_today
 from app.testing.notification_mocks import (
     MockNotificationRepository,
     MockEmailDispatcher,
-    MockWhatsAppDispatcher,
 )
 from app.modules.notifications.schemas.report_dto import DailyReportAggregateDTO
 
@@ -232,7 +231,7 @@ class TestEnrollmentNotifications:
 
         smtp_ssl.assert_not_called()
         smtp.assert_not_called()
-        email, _ = dispatch_recorder
+        email = dispatch_recorder
         assert [e.recipient for e in email.sent_emails] == ["admin@test.com"]
 
 

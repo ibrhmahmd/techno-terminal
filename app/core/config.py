@@ -20,9 +20,6 @@ class Settings(BaseSettings):
     # "local": verify access tokens against the Supabase JWKS; "remote": ask Supabase per request.
     auth_verify_mode: Literal["local", "remote"] = "local"
 
-    twilio_account_sid: str
-    twilio_auth_token: str 
-    twilio_whatsapp_from: str
     gmail_sender_address: str 
     gmail_app_password: str 
 

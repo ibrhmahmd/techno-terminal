@@ -13,7 +13,7 @@ Pins status codes, envelopes and field shapes of the 28 endpoints under
 
 Safety (read this before editing)
 ---------------------------------
-* Nothing here may send real email/SMS/WhatsApp. Every endpoint that would dispatch
+* Nothing here may send real email. Every endpoint that would dispatch
   (absence, receipt, bulk, report triggers, template test, internal triggers) is exercised
   against a ``MagicMock`` service installed through the
   service-provider overrides; the tests assert what the ROUTER does with it.
