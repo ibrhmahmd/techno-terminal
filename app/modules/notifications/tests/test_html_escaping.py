@@ -35,9 +35,26 @@ class _Result:
         return [_Row()]
 
 
+class _Savepoint:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+
 class _Session:
     def execute(self, *args, **kwargs):
         return _Result()
+
+    def begin_nested(self):  # report sections run in savepoints (#249)
+        return _Savepoint()
 
 
 def _assert_escaped(html: str) -> None:

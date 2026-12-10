@@ -193,17 +193,6 @@ class SessionService:
         self._uow.commit()
         return res
 
-    def check_level_complete(self, group_id: int, level_number: int) -> bool:
-        """Returns True if all regular sessions for the level exist."""
-        group = self._repo_group.get_group_by_id(group_id)
-        if not group:
-            raise NotFoundError(f"Group {group_id} not found.")
-        course = self._uow.session.get(Course, group.course_id)
-        if not course:
-            raise NotFoundError(f"Course {group.course_id} for group {group_id} not found.")
-        count = repo.count_sessions(self._uow.session, group_id, level_number)
-        return count >= course.sessions_per_level
-
     def cancel_session(self, session_id: int) -> CourseSession:
 
         cs = repo.get_session_by_id(self._uow.session, session_id)

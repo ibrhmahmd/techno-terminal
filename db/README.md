@@ -1,4 +1,4 @@
-# Database Layout (Hybrid: SQL + Alembic)
+# Database Layout (plain SQL)
 
 ## Contents
 
@@ -57,13 +57,12 @@ The audit, finance and BI views read by the `audit` module (`v_audit_*`, `v_fina
 
 1. `psql "$DATABASE_URL" -f db/schema.sql`
 2. Create the first admin by hand: add the user in Supabase (Authentication → Add user, with a strong password), then insert its `users` row with `role = 'admin'` and `supabase_uid` set to that user's id.
-3. `alembic stamp head` so Alembic matches the baseline (no DDL run by Alembic if revisions are empty/pass-only).
 
 ### B. Existing database (upgrade)
 
 1. Read [migrations/README.md](migrations/README.md) and apply required `.sql` files in order.
 2. Backfill `users.supabase_uid` for every row before constraints enforce `NOT NULL`.
-3. Stamp or upgrade Alembic per team convention (documented in `alembic/README.md` if present).
+3. Apply to the staging project first, run the gate there, then production (see AGENTS.md "Migrations").
 
 ## Migrating local PostgreSQL → Supabase (one schema file + all data)
 
@@ -134,7 +133,7 @@ Avoid this if Supabase already has `schema.sql` applied — use Path A instead.
 
 1. Add the value to `app/modules/auth/role_types.py` (`UserRole` + `ALL_ROLE_VALUES`).
 2. Update `CHECK (role IN (...))` in `db/schema/02_tables_core.sql` and add a new numbered file under `db/migrations/`.
-3. Add an Alembic revision if you use Alembic to alter constraints in deployed environments.
+3. Apply that migration by hand: staging first, then production.
 
 ## Schema Patterns
 

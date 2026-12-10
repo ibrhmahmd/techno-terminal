@@ -93,6 +93,8 @@ class DailyReportAggregateDTO(BaseModel):
     outstanding_by_group: list[OutstandingByGroupItem] = []
     today_unpaid_attendees: list[UnpaidAttendeeItem] = []
     tomorrow_preview: TomorrowPreviewDTO = TomorrowPreviewDTO()
+    # Sections whose query failed; the email shows "Data unavailable" rather than an empty list.
+    unavailable_sections: list[str] = []
 
 
 class ReportDeliveryResult(BaseModel):
