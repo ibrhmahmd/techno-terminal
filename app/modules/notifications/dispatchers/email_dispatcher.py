@@ -36,6 +36,7 @@ class GmailEmailDispatcher(IMessageDispatcher):
 
     SMTP_HOST = "smtp.gmail.com"
     SMTP_PORT = 465
+    SMTP_TIMEOUT_SECONDS = 30
 
     async def send(
         self,
@@ -91,7 +92,9 @@ class GmailEmailDispatcher(IMessageDispatcher):
 
             # Run blocking SMTP operations in thread pool
             def _send_email():
-                with smtplib.SMTP_SSL(self.SMTP_HOST, self.SMTP_PORT) as server:
+                with smtplib.SMTP_SSL(
+                    self.SMTP_HOST, self.SMTP_PORT, timeout=self.SMTP_TIMEOUT_SECONDS
+                ) as server:
                     server.login(
                         settings.gmail_sender_address,
                         settings.gmail_app_password,

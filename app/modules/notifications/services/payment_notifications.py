@@ -4,6 +4,9 @@ app/modules/notifications/services/payment_notifications.py
 Payment notification handlers.
 """
 from app.db.uow import unit_of_work
+import asyncio
+from dataclasses import dataclass
+from typing import Any, Optional
 import logging
 from fastapi import BackgroundTasks
 
@@ -24,6 +27,29 @@ from app.modules.finance import build_receipt_pdf
 from app.modules.hr.models import Employee
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _ReceiptContext:
+    """Everything _process_received needs, read in a thread with the session closed after."""
+    template: Any
+    recipients: Any
+    receipt: Any
+    payment_lines: Any
+    student_name: Any
+    group_name: Any
+    instructor_name: Any
+    actual_receipt_number: Any
+    actual_receipt_id: Any
+    payment_date: Any
+    payment_time: Any
+    payment_method: Any
+    location: Any
+    device: Any
+    processed_by_name: Any
+    processed_by_role: Any
+    transaction_reference: Any
+    balance_remaining: Any
 
 
 class PaymentNotificationService(BaseNotificationService):
@@ -47,13 +73,13 @@ class PaymentNotificationService(BaseNotificationService):
     
     # ── Private Processors ─────────────────────────────────────────────────
     
-    async def _process_received(self, receipt_id: int, student_id: int,
-                                 amount: str, receipt_number: str) -> None:
+    def _load_receipt_context(self, receipt_id: int, student_id: int, receipt_number: str) -> Optional["_ReceiptContext"]:
+        """Blocking DB reads. Returns None when nothing should be sent; the session is closed on return."""
 
         template = self._get_template_by_name("payment_receipt")
         if not template or not template.is_active:
             logger.warning(f"Payment receipt template not found or inactive for receipt {receipt_id}")
-            return
+            return None
 
         # Get notification recipients with entity context for fallback alert
         recipients = self._resolve_notification_recipients(
@@ -70,7 +96,7 @@ class PaymentNotificationService(BaseNotificationService):
             receipt = session.get(Receipt, receipt_id)
             if not receipt:
                 logger.error(f"Receipt {receipt_id} not found")
-                return
+                return None
 
             # Fetch payment lines (receipt items)
             stmt = select(Payment).where(Payment.receipt_id == receipt_id)
@@ -143,54 +169,104 @@ class PaymentNotificationService(BaseNotificationService):
             except Exception:
                 pass
 
-            # Generate PDF attachment
-            pdf_bytes = None
-            try:
-                pdf_bytes = build_receipt_pdf(
-                    receipt=receipt,
-                    lines=payment_lines,
-                    total=float(amount),
-                    payer_name=student_name,
-                    currency="EGP",
-                    processed_by=f"{processed_by_name} ({processed_by_role})",
-                    location=location,
-                    device=device,
-                    transaction_ref=transaction_reference,
-                    balance_remaining=balance_remaining,
-                    payment_time=payment_time
-                )
-                logger.info(f"Generated receipt PDF for receipt {actual_receipt_number}")
-            except Exception as e:
-                logger.error(f"Failed to generate receipt PDF: {e}")
+            return _ReceiptContext(
+                template=template,
+                recipients=recipients,
+                receipt=receipt,
+                payment_lines=payment_lines,
+                student_name=student_name,
+                group_name=group_name,
+                instructor_name=instructor_name,
+                actual_receipt_number=actual_receipt_number,
+                actual_receipt_id=actual_receipt_id,
+                payment_date=payment_date,
+                payment_time=payment_time,
+                payment_method=payment_method,
+                location=location,
+                device=device,
+                processed_by_name=processed_by_name,
+                processed_by_role=processed_by_role,
+                transaction_reference=transaction_reference,
+                balance_remaining=balance_remaining,
+            )
 
-            variables = {
-                "parent_name": "Admin",
-                "student_name": student_name,
-                "amount": amount,
-                "receipt_number": actual_receipt_number,
-                "receipt_id": str(actual_receipt_id),
-                "group_name": group_name,
-                "instructor_name": instructor_name,
-                "payment_date": payment_date,
-                "payment_time": payment_time,
-                "payment_method": payment_method,
-                "location": location,
-                "device": device,
-                "processed_by": processed_by_name,
-                "processed_role": processed_by_role,
-                "transaction_ref": transaction_reference,
-                "balance_remaining": f"{balance_remaining:.2f}",
-                "item_count": str(len(payment_lines)),
-            }
+    async def _process_received(self, receipt_id: int, student_id: int,
+                                 amount: str, receipt_number: str) -> None:
+        # Blocking DB reads and the reportlab render run in threads; the session is
+        # closed before the PDF is built so no pool connection is held during it.
+        ctx = await asyncio.to_thread(
+            self._load_receipt_context, receipt_id, student_id, receipt_number
+        )
+        if ctx is None:
+            return
+        template = ctx.template
+        recipients = ctx.recipients
+        receipt = ctx.receipt
+        payment_lines = ctx.payment_lines
+        student_name = ctx.student_name
+        group_name = ctx.group_name
+        instructor_name = ctx.instructor_name
+        actual_receipt_number = ctx.actual_receipt_number
+        actual_receipt_id = ctx.actual_receipt_id
+        payment_date = ctx.payment_date
+        payment_time = ctx.payment_time
+        payment_method = ctx.payment_method
+        location = ctx.location
+        device = ctx.device
+        processed_by_name = ctx.processed_by_name
+        processed_by_role = ctx.processed_by_role
+        transaction_reference = ctx.transaction_reference
+        balance_remaining = ctx.balance_remaining
 
-            # Prepare attachments - use receipt.id as reliable fallback
-            attachments = None
-            if pdf_bytes:
-                clean_student = "".join(c for c in student_name if c.isalnum() or c in " _-").replace(' ', '_')
-                clean_group = "".join(c for c in group_name if c.isalnum() or c in " _-").replace(' ', '_')
-                clean_time = payment_time.replace(':', '')
-                filename = f"Receipt_{clean_student}_{clean_group}_{amount}EGP_{payment_date}_{clean_time}.pdf"
-                attachments = [(filename, pdf_bytes, "application/pdf")]
+        # Generate PDF attachment
+        pdf_bytes = None
+        try:
+            pdf_bytes = await asyncio.to_thread(
+                build_receipt_pdf,
+                receipt=receipt,
+                lines=payment_lines,
+                total=float(amount),
+                payer_name=student_name,
+                currency="EGP",
+                processed_by=f"{processed_by_name} ({processed_by_role})",
+                location=location,
+                device=device,
+                transaction_ref=transaction_reference,
+                balance_remaining=balance_remaining,
+                payment_time=payment_time
+            )
+            logger.info(f"Generated receipt PDF for receipt {actual_receipt_number}")
+        except Exception as e:
+            logger.error(f"Failed to generate receipt PDF: {e}")
+
+        variables = {
+            "parent_name": "Admin",
+            "student_name": student_name,
+            "amount": amount,
+            "receipt_number": actual_receipt_number,
+            "receipt_id": str(actual_receipt_id),
+            "group_name": group_name,
+            "instructor_name": instructor_name,
+            "payment_date": payment_date,
+            "payment_time": payment_time,
+            "payment_method": payment_method,
+            "location": location,
+            "device": device,
+            "processed_by": processed_by_name,
+            "processed_role": processed_by_role,
+            "transaction_ref": transaction_reference,
+            "balance_remaining": f"{balance_remaining:.2f}",
+            "item_count": str(len(payment_lines)),
+        }
+
+        # Prepare attachments - use receipt.id as reliable fallback
+        attachments = None
+        if pdf_bytes:
+            clean_student = "".join(c for c in student_name if c.isalnum() or c in " _-").replace(' ', '_')
+            clean_group = "".join(c for c in group_name if c.isalnum() or c in " _-").replace(' ', '_')
+            clean_time = payment_time.replace(':', '')
+            filename = f"Receipt_{clean_student}_{clean_group}_{amount}EGP_{payment_date}_{clean_time}.pdf"
+            attachments = [(filename, pdf_bytes, "application/pdf")]
 
         # Send to all enabled recipients with PDF attachment
         # (outside session context — dispatch uses its own I/O)
