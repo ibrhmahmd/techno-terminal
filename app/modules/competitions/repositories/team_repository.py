@@ -7,6 +7,7 @@ from app.modules.competitions.schemas.team_schemas import (
     TeamMemberDTO,
 )
 from app.modules.competitions.schemas.competition_schemas import CompetitionDTO
+from sqlalchemy import func, update
 from sqlmodel import Session, select
 from app.shared.datetime_utils import utc_now
 from app.modules.competitions.models.competition_models import Competition
@@ -163,13 +164,26 @@ class TeamRepository:
     def record_payment(
         self, team_member_id: int, amount: float
     ) -> TeamMember | None:
-        """Increment amount_paid for a team member."""
-        m = self._session.get(TeamMember, team_member_id)
-        if m:
-            m.amount_paid = float(m.amount_paid) + amount
-            self._session.add(m)
-            self._session.flush()
-        return m
+        """Increment amount_paid in one atomic UPDATE (no read-modify-write, #242)."""
+        return self._adjust_paid(team_member_id, TeamMember.amount_paid + amount)
+
+    def record_refund(
+        self, team_member_id: int, amount: float
+    ) -> TeamMember | None:
+        """Decrement amount_paid atomically, never below zero."""
+        return self._adjust_paid(
+            team_member_id, func.greatest(TeamMember.amount_paid - amount, 0)
+        )
+
+    def _adjust_paid(self, team_member_id: int, new_value) -> TeamMember | None:
+        stmt = (
+            update(TeamMember)
+            .where(TeamMember.id == team_member_id)
+            .values(amount_paid=new_value)
+            .returning(TeamMember)
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalars().first()
 
 
     def has_payment_history(self, team_member_id: int) -> bool:

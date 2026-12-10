@@ -112,6 +112,17 @@ class CreateReceiptRequest(BaseModel):
         canonical = PAYMENT_METHOD_MAP.get(v.lower())
         return canonical if canonical is not None else v
 
+    @field_validator("lines")
+    @classmethod
+    def reject_competition_lines(cls, v: list[ReceiptLineInput]) -> list[ReceiptLineInput]:
+        """Competition fees must go through the team-member pay endpoint (#242)."""
+        if any(line.payment_type == "competition" for line in v):
+            raise ValueError(
+                "Competition fee lines are not accepted here; "
+                "use the competition fee payment endpoint (POST /teams/{team_id}/members/{student_id}/pay)."
+            )
+        return v
+
 
 class IssueRefundRequest(BaseModel):
     payment_id: int
