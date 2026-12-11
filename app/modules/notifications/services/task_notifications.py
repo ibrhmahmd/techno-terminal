@@ -200,11 +200,7 @@ class TaskNotificationService(BaseNotificationService):
             entity_id=0,
             entity_description=f"Task: {task_id}",
         )
-        for contact, recipient_id, recipient_type in admin_recipients:
-            # Avoid double-sending to the employee if they are also an admin recipient
-            if recipient_type == "EMPLOYEE" and recipient_id == employee_id:
-                continue
-            recipients.append((contact, recipient_id, recipient_type))
+        recipients.extend(admin_recipients)  # _send_prepared drops a repeated address
         return PreparedNotification(template, variables, recipients)
 
     async def _process_comment_added(

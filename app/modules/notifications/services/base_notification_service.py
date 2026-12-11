@@ -276,10 +276,19 @@ class BaseNotificationService:
             await asyncio.to_thread(self._update_log, log_id, success, error)
 
     async def _send_prepared(self, prepared: Optional[PreparedNotification]) -> None:
-        """Email phase of a handler: dispatch to each recipient (None = nothing to send)."""
+        """Email phase of a handler: dispatch to each recipient (None = nothing to send).
+
+        An address listed twice (e.g. the assignee is also a configured recipient) is sent
+        once; the first entry wins (#354).
+        """
         if prepared is None:
             return
+        seen: set[str] = set()
         for contact, recipient_id, recipient_type in prepared.recipients:
+            key = (contact or "").strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
             await self._dispatch(
                 template=prepared.template,
                 channel="EMAIL",
