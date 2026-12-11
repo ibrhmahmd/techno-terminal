@@ -13285,11 +13285,12 @@
         "description": "Individual student attendance entry for marking.",
         "properties": {
           "status": {
-            "description": "Attendance status: present, absent, or cancelled",
+            "description": "present, absent or cancelled; not_taken clears the student's saved mark",
             "enum": [
               "present",
               "absent",
-              "cancelled"
+              "cancelled",
+              "not_taken"
             ],
             "title": "Status",
             "type": "string"
@@ -22572,7 +22573,7 @@
     },
     "/api/v1/attendance/session/{session_id}/mark": {
       "post": {
-        "description": "Bulk upsert attendance for a session. Pass a list of attendance entries. Students not in the list are left unchanged (not set to absent).",
+        "description": "Bulk upsert attendance for a session. Pass a list of attendance entries. Students not in the list are left unchanged (not set to absent). status=not_taken clears a student's saved mark.",
         "operationId": "mark_attendance_api_v1_attendance_session__session_id__mark_post",
         "parameters": [
           {

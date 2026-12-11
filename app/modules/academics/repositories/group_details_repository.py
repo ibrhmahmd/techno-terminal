@@ -101,7 +101,7 @@ class GroupDetailsRepository:
                 e.amount_due,
                 COALESCE(e.discount_applied, 0) AS discount_applied,
                 COALESCE(p.total_paid, 0) AS total_paid,
-                (e.amount_due - COALESCE(e.discount_applied, 0) - COALESCE(p.total_paid, 0)) AS balance,
+                (COALESCE(e.amount_due, 0) - COALESCE(e.discount_applied, 0) - COALESCE(p.total_paid, 0)) AS balance,
                 e.enrolled_at
             FROM enrollments e
             JOIN students s ON e.student_id = s.id

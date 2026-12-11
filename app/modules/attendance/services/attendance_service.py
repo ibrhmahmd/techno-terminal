@@ -2,6 +2,7 @@ from app.db.uow import UnitOfWork
 from app.modules.attendance.models.attendance_models import Attendance
 from app.modules.attendance.repositories.attendance_repository import AttendanceRepository
 from app.modules.attendance.schemas.attendance_schemas import (
+    NOT_TAKEN,
     MarkAttendanceResponseDTO,
     SessionAttendanceRowDTO,
     StudentAttendanceItem,
@@ -22,6 +23,7 @@ class AttendanceService:
     ) -> MarkAttendanceResponseDTO:
         """
         Marks attendance for a whole session in one operation.
+        An entry with status not_taken clears that student's mark (#342).
         """
         course_session = self._attendance.get_course_session(session_id)
         if not course_session:
@@ -37,6 +39,11 @@ class AttendanceService:
             enrollment = self._attendance.get_active_enrollment(entry.student_id, group_id)
             if not enrollment or enrollment.level_number != level_number:
                 skipped.append(entry.student_id)
+                continue
+
+            if entry.status == NOT_TAKEN:
+                self._attendance.delete_attendance(entry.student_id, session_id)
+                marked += 1
                 continue
 
             record = Attendance(

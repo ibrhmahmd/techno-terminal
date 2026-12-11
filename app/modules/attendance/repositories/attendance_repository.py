@@ -47,6 +47,13 @@ class AttendanceRepository:
         )
         return record
 
+    def delete_attendance(self, student_id: int, session_id: int) -> None:
+        """Remove a student's mark for a session; no row is a no-op."""
+        self._session.execute(
+            text("DELETE FROM attendance WHERE student_id = :student_id AND session_id = :session_id"),
+            {"student_id": student_id, "session_id": session_id},
+        )
+
     def get_session_attendance(self, session_id: int) -> Sequence[Attendance]:
         stmt = select(Attendance).where(Attendance.session_id == session_id)
         return self._session.exec(stmt).all()

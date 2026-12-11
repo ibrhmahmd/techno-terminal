@@ -75,7 +75,8 @@ def get_session_attendance(
     description=(
         "Bulk upsert attendance for a session. "
         "Pass a list of attendance entries. "
-        "Students not in the list are left unchanged (not set to absent)."
+        "Students not in the list are left unchanged (not set to absent). "
+        "status=not_taken clears a student's saved mark."
     ),
 )
 def mark_attendance(

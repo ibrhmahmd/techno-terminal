@@ -8,11 +8,17 @@ from pydantic import BaseModel, Field
 
 AttendanceStatus = Literal["present", "absent", "cancelled"]
 
+# Request-only: clears a saved mark (no row = not taken); never stored or returned (#342).
+NOT_TAKEN = "not_taken"
+MarkStatus = Literal["present", "absent", "cancelled", "not_taken"]
+
 
 class StudentAttendanceItem(BaseModel):
     """Individual student attendance entry for marking."""
     student_id: int = Field(..., gt=0, description="Student ID must be positive")
-    status: AttendanceStatus = Field(..., description="Attendance status: present, absent, or cancelled")
+    status: MarkStatus = Field(
+        ..., description="present, absent or cancelled; not_taken clears the student's saved mark"
+    )
 
 
 class SessionAttendanceRowDTO(BaseModel):
