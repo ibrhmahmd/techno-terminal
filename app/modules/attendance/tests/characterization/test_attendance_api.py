@@ -104,6 +104,66 @@ def test_mark_attendance_upserts_existing_row(client_with_uow, override_auth, mo
     assert rows[0].status == "absent"
 
 
+# ── #342: status "not_taken" clears a saved mark ──────────────────────────────
+
+
+def _rows(uow, session_id):
+    rows = uow.session.exec(select(Attendance).where(Attendance.session_id == session_id)).all()
+    for r in rows:
+        uow.session.refresh(r)
+    return {r.student_id: r.status for r in rows}
+
+
+def test_not_taken_clears_an_existing_mark(client_with_uow, override_auth, mock_admin_headers, db_session, uow):
+    group, student, _, session = _seed(db_session)
+    _mark(client_with_uow, mock_admin_headers, session.id, [{"student_id": student.id, "status": "present"}])
+
+    r = _mark(client_with_uow, mock_admin_headers, session.id, [{"student_id": student.id, "status": "not_taken"}])
+
+    assert r.status_code == 200
+    assert r.json()["data"] == {"marked": 1, "skipped": []}
+    assert _rows(uow, session.id) == {}
+    read = client_with_uow.get(f"/api/v1/attendance/session/{session.id}", headers=mock_admin_headers)
+    assert read.json()["data"] == []
+    grid = client_with_uow.get(f"/api/v1/academics/groups/{group.id}/attendance?level_number=1", headers=mock_admin_headers)
+    cell = next(x for x in grid.json()["data"]["sessions"] if x["session_id"] == session.id)["attendance"]
+    assert cell.get(str(student.id)) is None
+
+
+def test_not_taken_without_a_mark_is_a_noop(client_with_uow, override_auth, mock_admin_headers, db_session, uow):
+    _, student, _, session = _seed(db_session)
+
+    r = _mark(client_with_uow, mock_admin_headers, session.id, [{"student_id": student.id, "status": "not_taken"}])
+
+    assert r.status_code == 200
+    assert r.json()["data"] == {"marked": 1, "skipped": []}
+    assert _rows(uow, session.id) == {}
+
+
+def test_not_taken_mixed_with_marks(client_with_uow, override_auth, mock_admin_headers, db_session, uow):
+    group, student, _, session = _seed(db_session)
+    other = _make_student(db_session)
+    _make_enrollment(db_session, other.id, group.id, level_number=1)
+    _mark(client_with_uow, mock_admin_headers, session.id, [{"student_id": student.id, "status": "absent"}])
+
+    r = _mark(client_with_uow, mock_admin_headers, session.id, [
+        {"student_id": student.id, "status": "not_taken"},
+        {"student_id": other.id, "status": "present"},
+    ])
+
+    assert r.json()["data"] == {"marked": 2, "skipped": []}
+    assert _rows(uow, session.id) == {other.id: "present"}
+
+
+def test_not_taken_for_unenrolled_student_is_skipped(client_with_uow, override_auth, mock_admin_headers, db_session):
+    _, _, _, session = _seed(db_session)
+    outsider = _make_student(db_session)
+
+    r = _mark(client_with_uow, mock_admin_headers, session.id, [{"student_id": outsider.id, "status": "not_taken"}])
+
+    assert r.json()["data"] == {"marked": 0, "skipped": [outsider.id]}
+
+
 def test_mark_attendance_skips_unenrolled_student(client_with_uow, override_auth, mock_admin_headers, db_session):
     """current behaviour (pinned, not endorsed): unenrolled students are skipped, not an error."""
     _, student, _, session = _seed(db_session)
