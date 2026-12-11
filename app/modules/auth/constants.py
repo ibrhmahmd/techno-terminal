@@ -25,3 +25,9 @@ ALL_ROLE_VALUES: frozenset[str] = frozenset(role.value for role in UserRole)
 def is_valid_role(value: str) -> bool:
     """Returns True if *value* is a recognised role string."""
     return value in ALL_ROLE_VALUES
+
+
+def login_email(username: str) -> str:
+    """The Supabase Auth email a login signs in with: the username itself when it is an
+    address, else ``<username>@system.local`` (how provisioning creates it)."""
+    return username if "@" in username else f"{username}@system.local"

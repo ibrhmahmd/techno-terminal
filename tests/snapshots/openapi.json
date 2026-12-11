@@ -17395,6 +17395,12 @@
             ],
             "title": "Created At"
           },
+          "email": {
+            "description": "The address this login signs in with (#353).",
+            "readOnly": true,
+            "title": "Email",
+            "type": "string"
+          },
           "employee_id": {
             "anyOf": [
               {
@@ -17450,7 +17456,8 @@
         "required": [
           "id",
           "username",
-          "role"
+          "role",
+          "email"
         ],
         "title": "UserAdminDTO",
         "type": "object"
@@ -17469,6 +17476,12 @@
               }
             ],
             "title": "Created At"
+          },
+          "email": {
+            "description": "The address this login signs in with (#353).",
+            "readOnly": true,
+            "title": "Email",
+            "type": "string"
           },
           "employee_id": {
             "anyOf": [
@@ -17514,7 +17527,8 @@
         "required": [
           "id",
           "username",
-          "role"
+          "role",
+          "email"
         ],
         "title": "UserPublic",
         "type": "object"

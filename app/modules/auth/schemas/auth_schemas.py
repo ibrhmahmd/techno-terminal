@@ -4,10 +4,11 @@ Service-layer operations use shared exceptions; these are for JSON bodies only.
 """
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 from sqlmodel import SQLModel
 
 from app.modules.auth.models.auth_models import User, UserBase
+from app.modules.auth.constants import login_email
 from app.shared.constants import MIN_PASSWORD_LENGTH
 
 class UserCreate(UserBase):
@@ -28,6 +29,12 @@ class UserPublic(SQLModel):
     employee_id: Optional[int] = None
     last_login: Optional[datetime] = None
     created_at: Optional[datetime] = None
+
+    @computed_field
+    @property
+    def email(self) -> str:
+        """The address this login signs in with (#353)."""
+        return login_email(self.username)
 
 class ChangePasswordInput(BaseModel):
     current_password: str
@@ -63,6 +70,12 @@ class UserAdminDTO(SQLModel):
     employee_id: Optional[int] = None
     last_login: Optional[datetime] = None
     created_at: Optional[datetime] = None
+
+    @computed_field
+    @property
+    def email(self) -> str:
+        """The address this login signs in with (#353)."""
+        return login_email(self.username)
 
 class InviteResultDTO(SQLModel):
     model_config = ConfigDict(from_attributes=True)
