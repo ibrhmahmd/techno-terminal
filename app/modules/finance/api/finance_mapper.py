@@ -24,7 +24,6 @@ def to_receipt_list_item(item: ReceiptSearchItem) -> ReceiptListItem:
 
     Field mappings:
     - id → id (already matched)
-    - total is dropped (not in API schema)
     """
     return ReceiptListItem(
         id=item.id,
@@ -32,6 +31,7 @@ def to_receipt_list_item(item: ReceiptSearchItem) -> ReceiptListItem:
         payer_name=item.payer_name,
         payment_method=item.payment_method,
         paid_at=item.paid_at,
+        total_amount=item.total_amount,
     )
 
 

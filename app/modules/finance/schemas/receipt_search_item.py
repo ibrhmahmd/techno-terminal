@@ -16,5 +16,6 @@ class ReceiptSearchItem(BaseModel):
     payer_name: Optional[str]
     payment_method: str
     paid_at: datetime
+    total_amount: float = 0.0
 
     model_config = {"from_attributes": True}
