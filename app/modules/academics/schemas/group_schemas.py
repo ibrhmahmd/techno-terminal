@@ -3,7 +3,7 @@ app/modules/academics/schemas/group_schemas.py
 ───────────────────────────────────────────────
 Input DTOs for the Group entity.
 """
-from datetime import time
+from datetime import date, time
 from typing import Literal, Optional
 from pydantic import BaseModel, model_validator
 from app.modules.academics.constants import GroupStatus
@@ -34,6 +34,18 @@ class ScheduleGroupInput(BaseModel):
     schedule: ScheduleInput
     notes: Optional[str] = None
     max_capacity: int = 15
+    name: Optional[str] = None  # blank or missing: "{course} - {day} {time}"
+    start_date: Optional[date] = None  # first session; missing: next matching weekday
+
+    @model_validator(mode="after")
+    def validate_name_and_start_date(self) -> "ScheduleGroupInput":
+        self.name = (self.name or "").strip() or None
+        if self.start_date and self.start_date.strftime("%A") != self.schedule.day:
+            raise ValueError(
+                f"start_date {self.start_date} is a {self.start_date.strftime('%A')}, "
+                f"but the group meets on {self.schedule.day}."
+            )
+        return self
 
 
 class UpdateGroupDTO(BaseModel):
