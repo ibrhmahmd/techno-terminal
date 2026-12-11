@@ -212,6 +212,51 @@ def test_create_group(client_with_uow, override_auth, mock_admin_headers, db_ses
     assert isinstance(data["name"], str) and data["name"]
 
 
+def test_create_group_uses_name_and_start_date(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """#349: a given name and start date are kept; the first session is on start_date, then weekly."""
+    emp = _make_employee(db_session)
+    course = _make_course(db_session, name=f"Named Course {_short()}", sessions_per_level=3)
+
+    r = client_with_uow.post(
+        "/api/v1/academics/groups",
+        headers=mock_admin_headers,
+        json=_schedule_body(course.id, emp.id, name="  Robotics Juniors A  ", start_date="2027-01-02"),
+    )
+
+    assert r.status_code == 201
+    data = r.json()["data"]
+    assert data["name"] == "Robotics Juniors A"
+    sessions = client_with_uow.get(f"/api/v1/academics/groups/{data['id']}/sessions", headers=mock_admin_headers).json()["data"]
+    assert sorted(s["session_date"] for s in sessions) == ["2027-01-02", "2027-01-09", "2027-01-16"]
+
+
+def test_create_group_blank_name_keeps_auto_name(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """#349: a blank name falls back to "{course} - {day} {time}"."""
+    emp = _make_employee(db_session)
+    course = _make_course(db_session, name=f"Auto Course {_short()}", sessions_per_level=2)
+
+    r = client_with_uow.post(
+        "/api/v1/academics/groups", headers=mock_admin_headers, json=_schedule_body(course.id, emp.id, name="   "),
+    )
+
+    assert r.status_code == 201
+    assert r.json()["data"]["name"] == f"{course.name} - Saturday 2:00 PM"
+
+
+def test_create_group_start_date_on_wrong_weekday_is_422(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """#349: a start date that isn't on the schedule's day would put every session on the wrong weekday."""
+    emp = _make_employee(db_session)
+    course = _make_course(db_session, name=f"Wrong Day Course {_short()}")
+
+    r = client_with_uow.post(
+        "/api/v1/academics/groups",
+        headers=mock_admin_headers,
+        json=_schedule_body(course.id, emp.id, start_date="2027-01-04"),  # a Monday; the group meets Saturdays
+    )
+
+    assert r.status_code == 422
+
+
 def test_create_group_missing_schedule(client_with_uow, override_auth, mock_admin_headers):
     """POST /academics/groups without the required schedule returns 422."""
     r = client_with_uow.post(

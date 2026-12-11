@@ -12502,6 +12502,17 @@
             "title": "Max Capacity",
             "type": "integer"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "notes": {
             "anyOf": [
               {
@@ -12515,6 +12526,18 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/ScheduleInput"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
           }
         },
         "required": [

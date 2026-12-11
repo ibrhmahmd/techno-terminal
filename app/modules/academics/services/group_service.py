@@ -4,14 +4,11 @@ app/modules/academics/services/group_service.py
 Service class for Group Core business logic.
 """
 from app.db.uow import UnitOfWork
-from app.shared.audit_utils import apply_create_audit, apply_update_audit
+from app.shared.audit_utils import apply_update_audit
 from app.shared.exceptions import NotFoundError
 from app.modules.academics.models import Group
-from app.modules.academics.schemas.group_schemas import ScheduleGroupInput, UpdateGroupDTO
+from app.modules.academics.schemas.group_schemas import UpdateGroupDTO
 from app.modules.academics.repositories.group_repository import GroupRepository
-from app.modules.academics.repositories.course_repository import CourseRepository
-from app.modules.hr.models import Employee
-from app.shared.time_helpers import fmt_12h
 from app.modules.academics.constants import GROUP_STATUS_COMPLETED, GROUP_STATUS_INACTIVE
 
 
@@ -19,34 +16,6 @@ class GroupCoreService:
     def __init__(self, uow: UnitOfWork) -> None:
         self._uow = uow
         self._repo = GroupRepository(uow.session)
-        self._course_repo = CourseRepository(uow.session)
-
-    def schedule_group(self, data: ScheduleGroupInput) -> Group:
-        """Schedules a new standalone group."""
-        # Validate FKs
-        course = self._course_repo.get_course_by_id(data.course_id)
-        if not course:
-            raise NotFoundError(f"Course {data.course_id} not found.")
-
-        instructor = self._uow.session.get(Employee, data.instructor_id)
-        if not instructor or instructor.deleted_at is not None:
-            raise NotFoundError(f"Instructor {data.instructor_id} not found.")
-
-        auto_name = f"{course.name} - {data.schedule.day} {fmt_12h(data.schedule.time_start)}"
-
-        group = Group(
-            name=auto_name,
-            course_id=data.course_id,
-            instructor_id=data.instructor_id,
-            level_number=1,
-            default_day=data.schedule.day,
-            default_time_start=data.schedule.time_start,
-            default_time_end=data.schedule.time_end,
-            max_capacity=data.max_capacity,
-            notes=data.notes,
-        )
-        apply_create_audit(group)
-        return self._repo.create_group(group)
 
     def update_group(self, group_id: int, data: UpdateGroupDTO) -> Group:
         group = self._repo.get_group_by_id(group_id)

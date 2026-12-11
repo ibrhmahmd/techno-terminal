@@ -72,7 +72,7 @@ class GroupLifecycleService:
             
         # Phase 1: Create group
         group = Group(
-            name=self._generate_group_name(data.group_input, course.name),
+            name=data.group_input.name or self._generate_group_name(data.group_input, course.name),
             course_id=data.group_input.course_id,
             instructor_id=data.group_input.instructor_id,
             level_number=1,
@@ -102,7 +102,7 @@ class GroupLifecycleService:
         session.flush()  # Get level.id for session linking
 
         # Phase 3: Determine start date
-        start_date = data.start_date
+        start_date = data.start_date or data.group_input.start_date
         if not start_date:
             start_date = (
                 next_weekday(cairo_today(), group.default_day)
