@@ -361,8 +361,15 @@ class AuthService:
         self._uow.commit()
 
 
+_RECOVERY_AMR_METHODS = frozenset({"recovery", "otp"})
+
+
 def is_recovery_session(token: str) -> bool:
-    """True when the JWT's ``amr`` claim says Supabase opened it from a recovery link.
+    """True when the JWT's ``amr`` claim says Supabase opened it from an emailed link.
+
+    Supabase labels a session opened from the recovery email ``otp`` (seen on staging,
+    #344); ``recovery`` is accepted too. Both prove control of the account's email, which
+    is what a reset needs. A password login (``password``) is refused.
 
     Reads the payload without verifying the signature: callers pass a token
     Supabase has already validated.
@@ -373,4 +380,4 @@ def is_recovery_session(token: str) -> bool:
     except (IndexError, ValueError):
         return False
     amr = payload.get("amr") or []
-    return any(isinstance(entry, dict) and entry.get("method") == "recovery" for entry in amr)
+    return any(isinstance(entry, dict) and entry.get("method") in _RECOVERY_AMR_METHODS for entry in amr)
