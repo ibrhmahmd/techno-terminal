@@ -5,11 +5,12 @@ API endpoints for student activity and history tracking (CRM module).
 Refactored to use CRM StudentActivityService (SOLID architecture).
 """
 from typing import Optional, List
-from datetime import datetime
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 
 from app.modules.crm.api.deps import get_student_activity_service
+from app.shared.datetime_utils import cairo_range_bounds
 from app.api.deps import require_any, require_admin
 from app.api.schemas.common import ApiResponse, PaginatedResponse
 from app.modules.crm.api.schemas import (
@@ -61,8 +62,8 @@ def _parse_activity_types(raw: Optional[str]) -> Optional[List[str]]:
 def get_student_history(
     student_id: int,
     activity_types: Optional[str] = Query(None, max_length=100, description="Comma-separated activity types"),
-    date_from: Optional[datetime] = None,
-    date_to: Optional[datetime] = None,
+    date_from: Optional[date] = Query(None, description="First day, YYYY-MM-DD (inclusive, Cairo time)"),
+    date_to: Optional[date] = Query(None, description="Last day, YYYY-MM-DD (inclusive, Cairo time)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(require_any),
@@ -75,9 +76,10 @@ def get_student_history(
     - Date range
     - Pagination (limit/offset)
     """
+    start, end = cairo_range_bounds(date_from, date_to)
     filters = TimelineFilterDTO(
-        start_date=date_from,
-        end_date=date_to,
+        start_date=start,
+        end_date=end,
         activity_types=_parse_activity_types(activity_types),
         limit=limit,
         skip=offset,
@@ -116,11 +118,13 @@ def get_student_history(
 )
 def get_activity_summary(
     student_id: int,
+    date_from: Optional[date] = Query(None, description="First day, YYYY-MM-DD (inclusive, Cairo time)"),
+    date_to: Optional[date] = Query(None, description="Last day, YYYY-MM-DD (inclusive, Cairo time)"),
     current_user: User = Depends(require_any),
     svc: StudentActivityService = Depends(get_student_activity_service),
 ):
     """Get activity summary (counts by type) for a student."""
-    summary = svc.get_activity_summary(student_id)
+    summary = svc.get_activity_summary(student_id, date_from, date_to)
     
     return ApiResponse(
         data=[ActivitySummaryItem(activity_type=type_, count=count) for type_, count in summary.activities_by_type.items()],

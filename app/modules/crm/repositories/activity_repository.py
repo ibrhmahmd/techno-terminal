@@ -144,7 +144,7 @@ class ActivityRepository:
             sql += " AND created_at >= :start_date"
             params["start_date"] = start_date
         if end_date:
-            sql += " AND created_at <= :end_date"
+            sql += " AND created_at < :end_date"  # exclusive: end of the last Cairo day
             params["end_date"] = end_date
         if activity_types:
             sql += " AND activity_type = ANY(:activity_types)"
@@ -469,37 +469,26 @@ class ActivityRepository:
             for row in result
         ]
 
-    def get_activity_summary(self, student_id: int) -> ActivitySummaryDTO:
-        """Get activity summary statistics for a student using raw SQL."""
-        # Total count
-        count_sql = """
-            SELECT COUNT(*) 
-            FROM student_activity_log 
-            WHERE student_id = :student_id
-        """
-        count_result = self._session.exec(text(count_sql), params={"student_id": student_id})
-        total = count_result.scalar() or 0
-
-        # Count by type
-        type_sql = """
-            SELECT activity_type, COUNT(*)
+    def get_activity_summary(
+        self,
+        student_id: int,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
+    ) -> ActivitySummaryDTO:
+        """Activity counts for a student, optionally within [start, end)."""
+        sql = """
+            SELECT activity_type, COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last
             FROM student_activity_log
             WHERE student_id = :student_id
+              AND (CAST(:start AS timestamptz) IS NULL OR created_at >= :start)
+              AND (CAST(:end AS timestamptz) IS NULL OR created_at < :end)
             GROUP BY activity_type
         """
-        type_result = self._session.exec(text(type_sql), params={"student_id": student_id})
-        by_type = {row[0]: row[1] for row in type_result}
-
-        # Date range
-        range_sql = """
-            SELECT MIN(created_at), MAX(created_at)
-            FROM student_activity_log
-            WHERE student_id = :student_id
-        """
-        range_result = self._session.exec(text(range_sql), params={"student_id": student_id})
-        row = range_result.first()
-        first_activity = row[0] if row else None
-        last_activity = row[1] if row else None
+        rows = self._session.exec(text(sql), params={"student_id": student_id, "start": start, "end": end}).all()
+        by_type = {row.activity_type: row.n for row in rows}
+        total = sum(by_type.values())
+        first_activity = min((row.first for row in rows), default=None)
+        last_activity = max((row.last for row in rows), default=None)
 
         return ActivitySummaryDTO(
             student_id=student_id,

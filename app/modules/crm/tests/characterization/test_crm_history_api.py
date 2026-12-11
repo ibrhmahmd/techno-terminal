@@ -663,3 +663,47 @@ def test_log_activity_requires_admin_role(client_with_uow, override_auth, mock_a
     )
     # Should succeed with admin role
     assert r.status_code == 200
+
+# ── #351: date range on /activity-summary and /history (inclusive Cairo days) ──
+
+
+def _seed_cairo_boundary_activities(db_session, student_id):
+    from datetime import timezone
+    utc = timezone.utc
+    # Cairo is UTC+2 in December.
+    _make_activity(db_session, student_id, created_at=datetime(2026, 11, 30, 21, 30, tzinfo=utc))  # Cairo 30 Nov 23:30
+    _make_activity(db_session, student_id, created_at=datetime(2026, 12, 1, 21, 30, tzinfo=utc))   # Cairo 1 Dec 23:30
+    _make_activity(db_session, student_id, created_at=datetime(2026, 12, 1, 22, 30, tzinfo=utc))   # Cairo 2 Dec 00:30
+
+
+def test_activity_summary_counts_only_the_date_range(client_with_uow, override_auth, mock_admin_headers, db_session):
+    student = _make_student(db_session)
+    _seed_cairo_boundary_activities(db_session, student.id)
+    url = f"/api/v1/crm/students/{student.id}/activity-summary"
+
+    everything = client_with_uow.get(url, headers=mock_admin_headers).json()["data"]
+    one_day = client_with_uow.get(f"{url}?date_from=2026-12-01&date_to=2026-12-01", headers=mock_admin_headers).json()["data"]
+
+    assert {"activity_type": "note_added", "count": 3} in everything
+    assert one_day == [{"activity_type": "note_added", "count": 1}]
+
+
+def test_history_date_to_includes_the_whole_last_cairo_day(client_with_uow, override_auth, mock_admin_headers, db_session):
+    student = _make_student(db_session)
+    _seed_cairo_boundary_activities(db_session, student.id)
+
+    r = client_with_uow.get(
+        f"/api/v1/crm/students/{student.id}/history?date_from=2026-12-01&date_to=2026-12-01", headers=mock_admin_headers
+    )
+
+    assert r.status_code == 200
+    assert [a["created_at"][:16] for a in r.json()["data"]] == ["2026-12-01T21:30"]
+
+
+def test_date_to_before_date_from_is_422(client_with_uow, override_auth, mock_admin_headers, db_session):
+    student = _make_student(db_session)
+    for path in ("activity-summary", "history"):
+        r = client_with_uow.get(
+            f"/api/v1/crm/students/{student.id}/{path}?date_from=2026-12-02&date_to=2026-12-01", headers=mock_admin_headers
+        )
+        assert r.status_code == 422, path
