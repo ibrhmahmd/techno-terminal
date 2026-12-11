@@ -11,7 +11,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
-from sqlmodel import select
 
 from app.core.config import settings
 from app.db.uow import unit_of_work
@@ -30,7 +29,6 @@ from app.modules.crm.models.student_models import Student
 import asyncio
 from app.modules.academics.models import Group
 from app.modules.hr.models import Employee
-from app.modules.notifications.models.notification_log import NotificationLog
 
 
 logger = logging.getLogger(__name__)
@@ -137,21 +135,14 @@ class BaseNotificationService:
                     f"Using fallback email: {FALLBACK_EMAIL}"
                 )
 
-                # Create notification log entry for fallback activation
-                try:
-                    self._repo.create_log(
-                        template_id=None,
-                        channel="EMAIL",
-                        recipient_type="EMPLOYEE",
-                        recipient_id=FALLBACK_RECIPIENT_ID,
-                        recipient_contact=FALLBACK_EMAIL,
-                        body=f"Fallback triggered for notification type: {notification_type}. "
-                             f"No valid recipients found in notification_additional_recipients. "
-                             f"Invalid emails found: {len(invalid_emails_found)}",
-                        subject="Notification Fallback Activated",
-                    )
-                except Exception as log_error:
-                    logger.error(f"Failed to create fallback alert log: {log_error}")
+                # Own committed session: the alert's status update must be able to see this row (#346).
+                fallback_log_id = self._create_log(
+                    None, "EMAIL", "EMPLOYEE", FALLBACK_RECIPIENT_ID, FALLBACK_EMAIL,
+                    body=f"Fallback triggered for notification type: {notification_type}. "
+                         f"No valid recipients found in notification_additional_recipients. "
+                         f"Invalid emails found: {len(invalid_emails_found)}",
+                    subject="Notification Fallback Activated",
+                )
 
                 # Send alert to fallback email with full context
                 context = FallbackAlertContext(
@@ -169,10 +160,10 @@ class BaseNotificationService:
                     if loop is None:
                         # Running in a sync thread (e.g., FastAPI dependency/route threadpool)
                         # We can safely use asyncio.run to create a new loop and execute
-                        asyncio.run(self._send_fallback_alert(context))
+                        asyncio.run(self._send_fallback_alert(context, fallback_log_id))
                     else:
                         # Running in an async context, safe to create_task
-                        task = loop.create_task(self._send_fallback_alert(context))
+                        task = loop.create_task(self._send_fallback_alert(context, fallback_log_id))
                         self._background_tasks.add(task)
                         task.add_done_callback(self._background_tasks.discard)
                 except Exception as alert_error:
@@ -222,7 +213,7 @@ class BaseNotificationService:
             student = session.get(Student, student_id)
         return student.full_name if student else f"Student #{student_id}"
 
-    async def _send_fallback_alert(self, context: FallbackAlertContext) -> None:
+    async def _send_fallback_alert(self, context: FallbackAlertContext, log_id: Optional[int] = None) -> None:
         """
         Send alert notification to fallback email about fallback activation.
         This is separate from the main notification to alert admins about the issue.
@@ -273,27 +264,16 @@ class BaseNotificationService:
         
         try:
             # Send alert email to fallback address
-            await self._email.send(FALLBACK_EMAIL, body, subject)
-            logger.info(f"Fallback alert sent to {FALLBACK_EMAIL} for {context.notification_type}")
-            
-            await asyncio.to_thread(self._mark_fallback_alert_sent)
-
+            success, error = await self._email.send(FALLBACK_EMAIL, body, subject)
         except Exception as e:
-            logger.error(f"Failed to send fallback alert: {e}")
-    
-    def _mark_fallback_alert_sent(self) -> None:
-        # Find the most recent fallback alert log and mark it SENT.
-        stmt = select(NotificationLog).where(
-            NotificationLog.recipient_type == "EMPLOYEE",
-            NotificationLog.subject == "Notification Fallback Activated"
-        ).order_by(NotificationLog.created_at.desc()).limit(1)
-
-        with self._new_session() as session:
-            log_entry = session.exec(stmt).first()
-            if log_entry:
-                log_entry.status = "SENT"
-                session.add(log_entry)
-                session.commit()
+            success, error = False, f"Fallback alert error: {e}"
+        if success:
+            logger.info(f"Fallback alert sent to {FALLBACK_EMAIL} for {context.notification_type}")
+        else:
+            logger.error(f"Failed to send fallback alert: {error}")
+        if log_id is not None:
+            # SENT or FAILED, so the log never stays PENDING (#346).
+            await asyncio.to_thread(self._update_log, log_id, success, error)
 
     async def _send_prepared(self, prepared: Optional[PreparedNotification]) -> None:
         """Email phase of a handler: dispatch to each recipient (None = nothing to send)."""
@@ -320,13 +300,13 @@ class BaseNotificationService:
         )
 
     def _create_log(
-        self, template: NotificationTemplate, channel: str, recipient_type: str,
+        self, template: Optional[NotificationTemplate], channel: str, recipient_type: str,
         recipient_id: int, contact: str, body: str, subject: Optional[str],
     ) -> Optional[int]:
         try:
             with self._new_session() as log_session:
                 log = NotificationRepository(log_session).create_log(
-                    template_id=template.id,
+                    template_id=template.id if template else None,
                     channel=channel,
                     recipient_type=recipient_type,
                     recipient_id=recipient_id,
