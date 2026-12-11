@@ -8,7 +8,7 @@ from app.db.uow import UnitOfWork
 import app.modules.auth.repositories.auth_repository as repo
 from app.modules.auth.models.auth_models import User
 from app.modules.auth.schemas.auth_schemas import UserCreate
-from app.modules.auth.constants import is_valid_role
+from app.modules.auth.constants import is_valid_role, login_email
 from app.shared.constants import MIN_PASSWORD_LENGTH
 from app.shared.datetime_utils import utc_now
 from app.shared.exceptions import ConflictError, NotFoundError, ValidationError
@@ -34,7 +34,7 @@ def _create_supabase_user(
     """
     if supabase_admin is None:
         supabase_admin = get_supabase_admin()
-    email_binding = username if "@" in username else f"{username}@system.local"
+    email_binding = login_email(username)
     try:
         auth_response = supabase_admin.auth.admin.create_user(
             {

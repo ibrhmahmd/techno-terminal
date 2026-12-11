@@ -14,7 +14,7 @@ from app.modules.auth.schemas.auth_schemas import (
     UserListResult,
     UserSessionDTO,
 )
-from app.modules.auth.constants import is_valid_role
+from app.modules.auth.constants import is_valid_role, login_email
 from app.shared.constants import MIN_PASSWORD_LENGTH
 from app.shared.exceptions import AuthError, BusinessRuleError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.modules.auth.models.audit_log import AuditLogEventType
@@ -72,7 +72,7 @@ class AuthService:
             raise ValidationError(
                 f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
             )
-        email_binding = user.username if "@" in user.username else f"{user.username}@system.local"
+        email_binding = login_email(user.username)
         supabase = get_supabase_anon()
         try:
             supabase.auth.sign_in_with_password(
