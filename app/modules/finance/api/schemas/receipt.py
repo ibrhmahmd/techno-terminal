@@ -68,6 +68,7 @@ class ReceiptListItem(BaseModel):
     payer_name: Optional[str] = None
     payment_method: str
     paid_at: Optional[datetime] = None
+    total_amount: float = 0.0  # net: payments and charges minus refunds
 
     model_config = {"from_attributes": True}
 

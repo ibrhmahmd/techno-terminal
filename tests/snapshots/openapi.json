@@ -11813,6 +11813,11 @@
               }
             ],
             "title": "Receipt Number"
+          },
+          "total_amount": {
+            "default": 0.0,
+            "title": "Total Amount",
+            "type": "number"
           }
         },
         "required": [

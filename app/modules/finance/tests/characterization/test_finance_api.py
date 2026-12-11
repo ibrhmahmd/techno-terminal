@@ -543,7 +543,36 @@ def test_search_receipts(client_with_uow, override_auth, mock_admin_headers, db_
     assert r.status_code == 200
     data = r.json()["data"]
     assert [x["id"] for x in data] == [created["receipt_id"]]
-    assert set(data[0]) == {"id", "receipt_number", "payer_name", "payment_method", "paid_at"}
+    assert set(data[0]) == {"id", "receipt_number", "payer_name", "payment_method", "paid_at", "total_amount"}
+    assert data[0]["total_amount"] == 120.0
+
+
+def test_receipt_totals_skip_soft_deleted_payments(client_with_uow, uow, override_auth, mock_admin_headers, db_session, noop_notifications):
+    """#352: search, daily-receipts and detail agree, and none counts a soft-deleted payment."""
+    from app.modules.finance.models import Payment
+    from app.shared.datetime_utils import utc_now
+
+    _, _, student, enrollment = _seed_enrollment(db_session)
+    payer = f"Payer {_short()}"
+    created = _create_receipt(client_with_uow, mock_admin_headers, student, enrollment, amount=120.0, payer=payer).json()["data"]
+    rid = created["receipt_id"]
+    today = cairo_today().isoformat()
+
+    def totals():
+        search = client_with_uow.get(f"/api/v1/finance/receipts?from_date={today}&to_date={today}&payer_name={payer}", headers=mock_admin_headers).json()["data"]
+        daily = client_with_uow.get(f"/api/v1/finance/reports/daily-receipts?target_date={today}", headers=mock_admin_headers).json()["data"]
+        detail = client_with_uow.get(f"/api/v1/finance/receipts/{rid}", headers=mock_admin_headers).json()["data"]
+        daily_row = next(x for x in (daily["receipts"] if isinstance(daily, dict) else daily) if x["receipt_id"] == rid)
+        return search[0]["total_amount"], daily_row["total_amount"], len(detail["lines"])
+
+    assert totals() == (120.0, 120.0, 1)
+
+    pay = uow.session.get(Payment, created["payment_ids"][0])
+    pay.deleted_at = utc_now()
+    uow.session.add(pay)
+    uow.session.flush()
+
+    assert totals() == (0.0, 0.0, 0)
 
 
 def test_search_receipts_range_too_large(client_with_uow, override_auth, mock_admin_headers):
