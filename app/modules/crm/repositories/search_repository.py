@@ -1,5 +1,4 @@
-from typing import List, Literal
-from collections import defaultdict
+from typing import List
 from datetime import date, timedelta
 from app.shared.datetime_utils import cairo_today
 
@@ -8,8 +7,6 @@ from sqlmodel import Session
 
 from app.modules.crm.schemas import (
     StudentSummaryDTO,
-    StudentGroupedResultDTO,
-    StudentGroupBucketDTO,
     StudentFilterDTO,
     StudentFilterResultDTO,
     StudentFilterItemDTO,
@@ -130,56 +127,6 @@ class SearchRepository:
             ))
         return students
 
-    def list_all_enriched(self, include_inactive: bool = False) -> List[StudentSummaryDTO]:
-        """List all students with enriched summary data using raw SQL with JOINs."""
-
-        sql = text("""
-            SELECT DISTINCT ON (s.id)
-                s.id,
-                s.full_name,
-                s.phone,
-                s.gender,
-                s.status,
-                s.date_of_birth,
-                g.id as current_group_id,
-                g.name as current_group_name,
-                EXISTS (
-                    SELECT 1 FROM v_unpaid_enrollments vue
-                    WHERE vue.student_id = s.id
-                ) AS has_unpaid_balance
-            FROM students s
-            LEFT JOIN enrollments e ON e.student_id = s.id AND e.status = 'active'
-            LEFT JOIN groups g ON g.id = e.group_id
-            WHERE s.deleted_at IS NULL
-              AND (:include_inactive OR s.status = 'active')
-            ORDER BY s.id, e.id DESC
-        """)
-
-        result = self._session.exec(sql, params={"include_inactive": include_inactive})
-
-        students = []
-        for row in result.mappings():
-            status_val = row.status
-            if isinstance(status_val, str):
-                status_str = status_val
-            elif hasattr(status_val, 'value'):
-                status_str = status_val.value
-            else:
-                status_str = "inactive"
-
-            students.append(StudentSummaryDTO(
-                id=row.id,
-                full_name=row.full_name,
-                phone=row.phone,
-                gender=row.gender,
-                status=status_str,
-                current_group_id=row.current_group_id,
-                current_group_name=row.current_group_name,
-                date_of_birth=row.date_of_birth.date() if hasattr(row.date_of_birth, 'date') else row.date_of_birth,
-                has_unpaid_balance=row.has_unpaid_balance or False
-            ))
-        return students
-
     def count_search(self, query: str) -> int:
         """How many non-deleted students match ``query`` by name or phone."""
         sql = text("""
@@ -277,79 +224,15 @@ class SearchRepository:
             inactive=inactive,
         )
 
-    def get_grouped(
-        self,
-        group_by: Literal["status", "gender", "age_bucket"],
-        include_inactive: bool = False,
-        skip: int = 0,
-        limit: int = 50,
-    ) -> StudentGroupedResultDTO:
-        """
-        Group students by specified criteria.
-
-        Args:
-            group_by: Grouping strategy - "status", "gender", or "age_bucket"
-            include_inactive: Whether to include inactive students
-            skip: Number of students to skip per group (pagination)
-            limit: Max students per group (pagination)
-        """
-        # Get all enriched student data (includes has_unpaid_balance)
-        students = self.list_all_enriched(include_inactive)
-
-        # Rebuild with age computed (can't mutate frozen DTOs)
-        enriched = []
-        for s in students:
-            enriched.append(StudentSummaryDTO(
-                id=s.id,
-                full_name=s.full_name,
-                phone=s.phone,
-                gender=s.gender,
-                status=s.status,
-                current_group_id=s.current_group_id,
-                current_group_name=s.current_group_name,
-                date_of_birth=s.date_of_birth,
-                has_unpaid_balance=s.has_unpaid_balance,
-                age=StudentValidator.compute_age(s.date_of_birth),
-            ))
-        students = enriched
-
-        # Group by strategy
-        buckets: dict[str, list[StudentSummaryDTO]] = defaultdict(list)
-
-        for student in students:
-            if group_by == "status":
-                key = student.status
-            elif group_by == "gender":
-                key = student.gender or "unknown"
-            else:
-                age = student.age if student.age is not None else StudentValidator.compute_age(student.date_of_birth)
-                key = StudentValidator.classify_age_bracket(age)
-
-            buckets[key].append(student)
-
-        # Build result buckets with pagination applied to each group
-        groups = []
-        for key, students_list in sorted(buckets.items()):
-            total_in_group = len(students_list)
-            # Apply pagination: slice [skip:skip+limit]
-            paginated_students = students_list[skip:skip + limit]
-            groups.append(
-                StudentGroupBucketDTO(
-                    key=key,
-                    label=key.replace("_", " ").title() if group_by != "status" else key.capitalize(),
-                    count=total_in_group,  # Total count (unpaginated)
-                    students=paginated_students,  # Paginated list
-                )
-            )
-
-        return StudentGroupedResultDTO(
-            group_by=group_by,
-            total_unique_students=len(students),
-            groups=groups,
-            total=sum(len(g.students) for g in groups),
-        )
-
     def filter_students(self, filters: StudentFilterDTO) -> StudentFilterResultDTO:
+        """One page (filters.skip / filters.limit) of the students matching every criterion."""
+        return self._filter(filters, paginate=True)
+
+    def filter_students_unpaged(self, filters: StudentFilterDTO) -> List[StudentFilterItemDTO]:
+        """Every student matching the criteria; filters.skip / filters.limit are ignored."""
+        return self._filter(filters, paginate=False).students
+
+    def _filter(self, filters: StudentFilterDTO, paginate: bool) -> StudentFilterResultDTO:
         """
         Filter students based on multiple criteria using optimized raw SQL with CTEs.
         """
@@ -515,7 +398,8 @@ class SearchRepository:
             )""")
 
         where_sql = " AND ".join(where_clauses)
-        sql = text(f"{cte_sql}\n{select_sql}\nWHERE {where_sql}\nORDER BY s.id\nLIMIT :limit OFFSET :skip")
+        page_sql = "\nLIMIT :limit OFFSET :skip" if paginate else ""
+        sql = text(f"{cte_sql}\n{select_sql}\nWHERE {where_sql}\nORDER BY s.id{page_sql}")
 
         params = {
             "limit": filters.limit,

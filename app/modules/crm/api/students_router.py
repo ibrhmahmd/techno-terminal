@@ -9,6 +9,7 @@ from typing import List, Literal, Optional
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import TypeAdapter, ValidationError as PydanticValidationError
 
 from app.api.schemas.common import ApiResponse, PaginatedResponse
 from app.modules.crm.api.schemas import (
@@ -21,7 +22,7 @@ from app.modules.crm.api.schemas import (
     SiblingInfo,
     ActivityType,
 )
-from app.modules.crm.schemas import StudentGroupedResultDTO, StudentFilterDTO, StudentFilterResultDTO
+from app.modules.crm.schemas import AgeBucketDTO, StudentGroupedResultDTO, StudentFilterDTO, StudentFilterResultDTO
 from app.modules.crm.api.deps import (
     get_student_profile_service,
     get_student_search_service,
@@ -41,7 +42,7 @@ from app.modules.crm.schemas import (
     StudentStatus,
 )
 from app.modules.auth import User
-from app.shared.exceptions import NotFoundError
+from app.shared.exceptions import NotFoundError, ValidationError
 from app.modules.crm.validators.student_validator import StudentValidator
 from app.shared.constants import DAY_ABBREV_MAP
 
@@ -132,40 +133,7 @@ def create_student(
     )
 
 
-# ── Static/Semi-static routes (must be before /{student_id}) ─────────────────
-
-# Get grouped students
-@router.get(
-    "/students/grouped",
-    response_model=ApiResponse[StudentGroupedResultDTO],
-    summary="Get grouped students",
-    description="Group students by status, gender, or age_bucket. Supports pagination within groups."
-)
-def get_grouped_students(
-    group_by: Literal["status", "gender", "age_bucket"] = Query("status", description="Group by: status, gender, age_bucket"),
-    include_inactive: bool = Query(False, description="Include inactive students"),
-    skip: int = Query(0, ge=0, description="Number of students to skip per group"),
-    limit: int = Query(50, ge=1, le=200, description="Max students per group"),
-    current_user: User = Depends(require_admin),
-    svc: SearchService = Depends(get_student_search_service),
-):
-    result = svc.get_grouped(
-        group_by=group_by,
-        include_inactive=include_inactive,
-        skip=skip,
-        limit=limit
-    )
-    return ApiResponse(data=result)
-
-
-# Filter students
-@router.get(
-    "/students/filter",
-    response_model=ApiResponse[StudentFilterResultDTO],
-    summary="Filter students with multiple criteria",
-    description="Filter students by age range, status, gender, courses, groups, balance status, and enrollment dates."
-)
-def filter_students(
+def student_filter_params(
     min_age: Optional[int] = Query(None, ge=0, le=100, description="Minimum student age"),
     max_age: Optional[int] = Query(None, ge=0, le=100, description="Maximum student age"),
     status: Optional[List[str]] = Query(None, description="Student statuses to filter by"),
@@ -187,12 +155,9 @@ def filter_students(
     activity_date_from: Optional[date] = Query(None, description="Activity created on or after this date"),
     activity_date_to: Optional[date] = Query(None, description="Activity created on or before this date"),
     activity_search_term: Optional[str] = Query(None, description="Search term in student activity description or metadata"),
-    skip: int = Query(0, ge=0, description="Number of students to skip"),
-    limit: int = Query(50, ge=1, le=200, description="Maximum students to return"),
-    current_user: User = Depends(require_any),
-    svc: SearchService = Depends(get_student_search_service),
-    ):
-    filters = StudentFilterDTO(
+) -> StudentFilterDTO:
+    """Filter criteria shared by /students/filter and /students/grouped (#350)."""
+    return StudentFilterDTO(
         min_age=min_age,
         max_age=max_age,
         status=status,
@@ -214,10 +179,68 @@ def filter_students(
         activity_date_from=activity_date_from,
         activity_date_to=activity_date_to,
         activity_search_term=activity_search_term,
+    )
+
+
+def _parse_age_buckets(raw: Optional[str]) -> Optional[List[AgeBucketDTO]]:
+    if not raw:
+        return None
+    try:
+        return TypeAdapter(List[AgeBucketDTO]).validate_json(raw)
+    except PydanticValidationError as e:
+        raise ValidationError(f"Invalid age_buckets: {e.errors()[0]['msg']}") from e
+
+
+# ── Static/Semi-static routes (must be before /{student_id}) ─────────────────
+
+# Get grouped students
+@router.get(
+    "/students/grouped",
+    response_model=ApiResponse[StudentGroupedResultDTO],
+    summary="Get grouped students",
+    description="Group students by status, gender, or age_bucket. Supports pagination within groups."
+)
+def get_grouped_students(
+    group_by: Literal["status", "gender", "age_bucket"] = Query("status", description="Group by: status, gender, age_bucket"),
+    include_inactive: bool = Query(False, description="Include inactive students (when no status filter is given)"),
+    status_filter: Optional[List[str]] = Query(None, description="Alias of status"),
+    age_buckets: Optional[str] = Query(
+        None, description='Custom age ranges for group_by=age_bucket, JSON: [{"key","label","min","max"}] (inclusive)'
+    ),
+    filters: StudentFilterDTO = Depends(student_filter_params),
+    skip: int = Query(0, ge=0, description="Number of students to skip per group"),
+    limit: int = Query(50, ge=1, le=200, description="Max students per group"),
+    current_user: User = Depends(require_admin),
+    svc: SearchService = Depends(get_student_search_service),
+):
+    if status_filter and not filters.status:
+        filters = filters.model_copy(update={"status": status_filter})
+    result = svc.get_grouped(
+        group_by=group_by,
+        filters=filters,
+        include_inactive=include_inactive,
+        age_buckets=_parse_age_buckets(age_buckets),
         skip=skip,
         limit=limit,
     )
-    result = svc.filter_students(filters)
+    return ApiResponse(data=result)
+
+
+# Filter students
+@router.get(
+    "/students/filter",
+    response_model=ApiResponse[StudentFilterResultDTO],
+    summary="Filter students with multiple criteria",
+    description="Filter students by age range, status, gender, courses, groups, balance status, and enrollment dates."
+)
+def filter_students(
+    filters: StudentFilterDTO = Depends(student_filter_params),
+    skip: int = Query(0, ge=0, description="Number of students to skip"),
+    limit: int = Query(50, ge=1, le=200, description="Maximum students to return"),
+    current_user: User = Depends(require_any),
+    svc: SearchService = Depends(get_student_search_service),
+):
+    result = svc.filter_students(filters.model_copy(update={"skip": skip, "limit": limit}))
     return ApiResponse(data=result)
 
 
