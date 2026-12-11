@@ -66,7 +66,9 @@ def test_short_password_is_422(client_with_uow, override_auth):
 
 def test_is_recovery_session_rejects_malformed_tokens():
     assert is_recovery_session(_jwt("recovery")) is True
-    assert is_recovery_session(_jwt("otp")) is False
+    # Supabase labels the session opened from the recovery email "otp" (#344).
+    assert is_recovery_session(_jwt("otp")) is True
+    assert is_recovery_session(_jwt("password")) is False
     assert is_recovery_session("not-a-jwt") is False
     assert is_recovery_session("a.!!!.c") is False
 
