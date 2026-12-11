@@ -795,3 +795,59 @@ def test_create_student_with_parent_links_primary_parent(client_with_uow, overri
     r = client_with_uow.get(f"/api/v1/crm/students/{sid}/parents", headers=mock_admin_headers)
     assert r.status_code == 200, r.text
     assert [p["id"] for p in r.json()["data"]] == [parent.id]
+
+
+# ── #350: /students/grouped takes the /filter criteria, status_filter and age_buckets ──
+# Students born in 1931 (age 95) so min_age/max_age isolate them from other rows in the DB.
+
+from datetime import date as _date
+import json as _json
+
+_OLD = {"min_age": 94, "max_age": 96}
+
+
+def _grouped(client, headers, **params):
+    r = client.get("/api/v1/crm/students/grouped", headers=headers, params={**_OLD, **params})
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    return {g["key"]: (g["label"], sorted(s["id"] for s in g["students"])) for g in data["groups"]}, data
+
+
+def test_grouped_status_filter_keeps_only_waiting(client_with_uow, override_auth, mock_admin_headers, db_session):
+    waiting = _make_student(db_session, date_of_birth=_date(1931, 6, 1), status=StudentStatus.WAITING)
+    active = _make_student(db_session, date_of_birth=_date(1931, 6, 1), status=StudentStatus.ACTIVE)
+
+    groups, data = _grouped(client_with_uow, mock_admin_headers, group_by="age_bucket", status_filter="waiting")
+
+    ids = [i for _, members in groups.values() for i in members]
+    assert waiting.id in ids and active.id not in ids
+
+
+def test_grouped_default_leaves_out_only_inactive(client_with_uow, override_auth, mock_admin_headers, db_session):
+    waiting = _make_student(db_session, date_of_birth=_date(1931, 6, 1), status=StudentStatus.WAITING)
+    inactive = _make_student(db_session, date_of_birth=_date(1931, 6, 1), status=StudentStatus.INACTIVE)
+
+    groups, _ = _grouped(client_with_uow, mock_admin_headers, group_by="status")
+
+    assert waiting.id in groups["waiting"][1]
+    assert "inactive" not in groups
+    with_inactive, _ = _grouped(client_with_uow, mock_admin_headers, group_by="status", include_inactive="true")
+    assert inactive.id in with_inactive["inactive"][1]
+
+
+def test_grouped_custom_age_buckets(client_with_uow, override_auth, mock_admin_headers, db_session):
+    s = _make_student(db_session, date_of_birth=_date(1931, 6, 1), status=StudentStatus.ACTIVE)
+    buckets = [{"key": "kids", "label": "Kids", "min": 4, "max": 12}, {"key": "elder", "label": "Very old", "min": 90, "max": 99}]
+
+    groups, _ = _grouped(client_with_uow, mock_admin_headers, group_by="age_bucket", age_buckets=_json.dumps(buckets))
+
+    assert list(groups) == ["elder"]
+    assert groups["elder"][0] == "Very old" and s.id in groups["elder"][1]
+
+
+def test_grouped_bad_age_buckets_is_422(client_with_uow, override_auth, mock_admin_headers):
+    for raw in ("not json", '[{"key": "x", "label": "X", "min": 9, "max": 3}]'):
+        r = client_with_uow.get(
+            "/api/v1/crm/students/grouped", headers=mock_admin_headers, params={"group_by": "age_bucket", "age_buckets": raw}
+        )
+        assert r.status_code == 422, raw

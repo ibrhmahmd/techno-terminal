@@ -2,11 +2,15 @@
 SearchService - Handles student search, listing, and counting operations.
 Delegates to SearchRepository for raw SQL queries.
 """
-from typing import List, Literal
+from collections import defaultdict
+from typing import List, Literal, Optional
 
 from app.db.uow import UnitOfWork
 from app.modules.crm.repositories import SearchRepository
+from app.modules.crm.models.student_models import StudentStatus
 from app.modules.crm.schemas import (
+    AgeBucketDTO,
+    StudentGroupBucketDTO,
     StudentSummaryDTO,
     StudentGroupedResultDTO,
     StudentFilterDTO,
@@ -14,6 +18,7 @@ from app.modules.crm.schemas import (
 )
 from app.modules.crm.schemas.student_schemas import StudentStatusSummaryDTO
 from app.modules.crm.schemas.waiting_list import WaitingListStudentDTO
+from app.modules.crm.validators.student_validator import StudentValidator
 
 
 class SearchService:
@@ -53,20 +58,76 @@ class SearchService:
     def get_grouped(
         self,
         group_by: Literal["status", "gender", "age_bucket"],
+        filters: StudentFilterDTO,
         include_inactive: bool = False,
+        age_buckets: Optional[List[AgeBucketDTO]] = None,
         skip: int = 0,
         limit: int = 50,
     ) -> StudentGroupedResultDTO:
-        """
-        Group students by specified criteria.
+        """Group the students matching ``filters`` (same criteria as filter_students, #350).
 
-        Args:
-            group_by: Grouping strategy - "status", "gender", or "age_bucket"
-            include_inactive: Whether to include inactive students
-            skip: Number of students to skip per group (pagination)
-            limit: Max students per group (pagination)
+        Without a status filter, inactive students are left out unless include_inactive.
+        ``age_buckets`` replaces the default age brackets; skip/limit page within each group.
         """
-        return self._search_repo.get_grouped(group_by, include_inactive, skip, limit)
+        if not filters.status and not include_inactive:
+            filters = filters.model_copy(update={
+                "status": [s.value for s in StudentStatus if s != StudentStatus.INACTIVE],
+            })
+        students = [
+            StudentSummaryDTO(
+                id=s.id,
+                full_name=s.full_name,
+                phone=s.phone,
+                gender=s.gender,
+                status=s.status,
+                current_group_id=s.current_group_id,
+                current_group_name=s.current_group_name,
+                date_of_birth=s.date_of_birth,
+                has_unpaid_balance=s.has_unpaid_balance,
+                age=s.age,
+            )
+            for s in self._search_repo.filter_students_unpaged(filters)
+        ]
+
+        buckets: dict[str, list[StudentSummaryDTO]] = defaultdict(list)
+        for student in students:
+            buckets[self._group_key(group_by, student, age_buckets)].append(student)
+
+        if group_by == "age_bucket" and age_buckets:
+            order = [b.key for b in age_buckets] + ["unknown"]
+            labels = {b.key: b.label for b in age_buckets}
+            keys = [k for k in order if k in buckets]
+        else:
+            labels = {}
+            keys = sorted(buckets)
+
+        groups = [
+            StudentGroupBucketDTO(
+                key=key,
+                label=labels.get(key) or (key.capitalize() if group_by == "status" else key.replace("_", " ").title()),
+                count=len(buckets[key]),
+                students=buckets[key][skip:skip + limit],
+            )
+            for key in keys
+        ]
+        return StudentGroupedResultDTO(
+            group_by=group_by,
+            total_unique_students=len(students),
+            groups=groups,
+            total=sum(len(g.students) for g in groups),
+        )
+
+    @staticmethod
+    def _group_key(group_by: str, student: StudentSummaryDTO, age_buckets: Optional[List[AgeBucketDTO]]) -> str:
+        if group_by == "status":
+            return student.status
+        if group_by == "gender":
+            return student.gender or "unknown"
+        if student.age is None:
+            return "unknown"
+        if age_buckets:
+            return next((b.key for b in age_buckets if b.contains(student.age)), "unknown")
+        return StudentValidator.classify_age_bracket(student.age)
 
     def filter_students(self, filters: StudentFilterDTO) -> StudentFilterResultDTO:
         """

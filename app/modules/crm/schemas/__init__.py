@@ -32,7 +32,7 @@ from .attendance_dtos import (
 
 from .student_summary_dto import StudentSummaryDTO
 from .student_grouped_result_dto import StudentGroupedResultDTO
-from .student_group_bucket_dto import StudentGroupBucketDTO
+from .student_group_bucket_dto import AgeBucketDTO, StudentGroupBucketDTO
 from .student_balance_summary_dto import StudentBalanceSummaryDTO
 from .activity_log_dto import ActivityLogDTO
 from .timeline_filter_dto import TimelineFilterDTO
@@ -59,6 +59,7 @@ __all__ = [
     # Student DTOs
     "StudentSummaryDTO",
     "StudentGroupedResultDTO",
+    "AgeBucketDTO",
     "StudentGroupBucketDTO",
     "StudentBalanceSummaryDTO",
     "StudentFilterDTO",

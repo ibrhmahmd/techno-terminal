@@ -24566,6 +24566,33 @@
         "operationId": "filter_students_api_v1_crm_students_filter_get",
         "parameters": [
           {
+            "description": "Number of students to skip",
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of students to skip",
+              "minimum": 0,
+              "title": "Skip",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Maximum students to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum students to return",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "description": "Minimum student age",
             "in": "query",
             "name": "min_age",
@@ -24983,33 +25010,6 @@
               "description": "Search term in student activity description or metadata",
               "title": "Activity Search Term"
             }
-          },
-          {
-            "description": "Number of students to skip",
-            "in": "query",
-            "name": "skip",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "description": "Number of students to skip",
-              "minimum": 0,
-              "title": "Skip",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Maximum students to return",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Maximum students to return",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
           }
         ],
         "responses": {
@@ -25069,15 +25069,54 @@
             }
           },
           {
-            "description": "Include inactive students",
+            "description": "Include inactive students (when no status filter is given)",
             "in": "query",
             "name": "include_inactive",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Include inactive students",
+              "description": "Include inactive students (when no status filter is given)",
               "title": "Include Inactive",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Alias of status",
+            "in": "query",
+            "name": "status_filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alias of status",
+              "title": "Status Filter"
+            }
+          },
+          {
+            "description": "Custom age ranges for group_by=age_bucket, JSON: [{\"key\",\"label\",\"min\",\"max\"}] (inclusive)",
+            "in": "query",
+            "name": "age_buckets",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Custom age ranges for group_by=age_bucket, JSON: [{\"key\",\"label\",\"min\",\"max\"}] (inclusive)",
+              "title": "Age Buckets"
             }
           },
           {
@@ -25105,6 +25144,425 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Minimum student age",
+            "in": "query",
+            "name": "min_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum student age",
+              "title": "Min Age"
+            }
+          },
+          {
+            "description": "Maximum student age",
+            "in": "query",
+            "name": "max_age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum student age",
+              "title": "Max Age"
+            }
+          },
+          {
+            "description": "Student statuses to filter by",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Student statuses to filter by",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Genders to filter by",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Genders to filter by",
+              "title": "Gender"
+            }
+          },
+          {
+            "description": "Course IDs to filter by",
+            "in": "query",
+            "name": "course_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Course IDs to filter by",
+              "title": "Course Ids"
+            }
+          },
+          {
+            "description": "Group meeting days (e.g., 'Monday', 'Saturday')",
+            "in": "query",
+            "name": "group_default_day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Group meeting days (e.g., 'Monday', 'Saturday')",
+              "enum": [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+              ],
+              "title": "Group Default Day"
+            }
+          },
+          {
+            "description": "Partial instructor name search",
+            "in": "query",
+            "name": "instructor_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Partial instructor name search",
+              "title": "Instructor Name"
+            }
+          },
+          {
+            "description": "Filter by outstanding balance status across all enrollments",
+            "in": "query",
+            "name": "has_any_outstanding_balance",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by outstanding balance status across all enrollments",
+              "title": "Has Any Outstanding Balance"
+            }
+          },
+          {
+            "description": "Enrolled on or after this date (YYYY-MM-DD)",
+            "in": "query",
+            "name": "enrollment_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Enrolled on or after this date (YYYY-MM-DD)",
+              "title": "Enrollment Date From"
+            }
+          },
+          {
+            "description": "Enrolled on or before this date (YYYY-MM-DD)",
+            "in": "query",
+            "name": "enrollment_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Enrolled on or before this date (YYYY-MM-DD)",
+              "title": "Enrollment Date To"
+            }
+          },
+          {
+            "description": "Minimum number of enrollments",
+            "in": "query",
+            "name": "min_enrollments",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum number of enrollments",
+              "title": "Min Enrollments"
+            }
+          },
+          {
+            "description": "Maximum number of enrollments",
+            "in": "query",
+            "name": "max_enrollments",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum number of enrollments",
+              "title": "Max Enrollments"
+            }
+          },
+          {
+            "description": "Course IDs the student must not be enrolled in",
+            "in": "query",
+            "name": "exclude_course_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Course IDs the student must not be enrolled in",
+              "title": "Exclude Course Ids"
+            }
+          },
+          {
+            "description": "Course enrollment date from",
+            "in": "query",
+            "name": "course_enrollment_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Course enrollment date from",
+              "title": "Course Enrollment Date From"
+            }
+          },
+          {
+            "description": "Course enrollment date to",
+            "in": "query",
+            "name": "course_enrollment_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Course enrollment date to",
+              "title": "Course Enrollment Date To"
+            }
+          },
+          {
+            "description": "Minimum number of activity log events",
+            "in": "query",
+            "name": "min_activity_count",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum number of activity log events",
+              "title": "Min Activity Count"
+            }
+          },
+          {
+            "description": "Maximum number of activity log events",
+            "in": "query",
+            "name": "max_activity_count",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum number of activity log events",
+              "title": "Max Activity Count"
+            }
+          },
+          {
+            "description": "Activity types to filter by",
+            "in": "query",
+            "name": "activity_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityType"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Activity types to filter by",
+              "title": "Activity Types"
+            }
+          },
+          {
+            "description": "Activity created on or after this date",
+            "in": "query",
+            "name": "activity_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Activity created on or after this date",
+              "title": "Activity Date From"
+            }
+          },
+          {
+            "description": "Activity created on or before this date",
+            "in": "query",
+            "name": "activity_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Activity created on or before this date",
+              "title": "Activity Date To"
+            }
+          },
+          {
+            "description": "Search term in student activity description or metadata",
+            "in": "query",
+            "name": "activity_search_term",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search term in student activity description or metadata",
+              "title": "Activity Search Term"
             }
           }
         ],
