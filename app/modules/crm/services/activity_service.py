@@ -5,7 +5,7 @@ Student activity logging and history service.
 Integrates with CRM services for automatic activity tracking.
 """
 from typing import Optional, List, Dict, Any, Tuple
-from datetime import datetime
+from datetime import date, datetime
 
 from app.db.uow import UnitOfWork
 from app.modules.crm.repositories.activity_repository import ActivityRepository
@@ -26,7 +26,7 @@ from app.modules.crm.schemas import (
 )
 from app.modules.crm.models.activity_models import StudentActivityLog
 from app.modules.crm.models.student_models import Student
-from app.shared.datetime_utils import utc_now
+from app.shared.datetime_utils import cairo_range_bounds, utc_now
 from app.shared.exceptions import NotFoundError
 
 
@@ -280,10 +280,13 @@ class StudentActivityService:
         )
         return [self._map_to_dto(log) for log in logs]
 
-    def get_activity_summary(self, student_id: int) -> ActivitySummaryDTO:
-        """Get activity summary for a student."""
+    def get_activity_summary(
+        self, student_id: int, date_from: Optional[date] = None, date_to: Optional[date] = None
+    ) -> ActivitySummaryDTO:
+        """Activity counts for a student, within inclusive Cairo days when given (#351)."""
         self._require_student(student_id)
-        return self._activities.get_activity_summary(student_id)
+        start, end = cairo_range_bounds(date_from, date_to)
+        return self._activities.get_activity_summary(student_id, start, end)
 
     def get_enrollment_history(
         self, student_id: int, limit: int = 50, offset: int = 0

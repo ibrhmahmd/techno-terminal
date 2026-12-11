@@ -25865,6 +25865,44 @@
               "title": "Student Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "First day, YYYY-MM-DD (inclusive, Cairo time)",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, YYYY-MM-DD (inclusive, Cairo time)",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Last day, YYYY-MM-DD (inclusive, Cairo time)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, YYYY-MM-DD (inclusive, Cairo time)",
+              "title": "Date To"
+            }
           }
         ],
         "responses": {
@@ -26177,36 +26215,40 @@
             }
           },
           {
+            "description": "First day, YYYY-MM-DD (inclusive, Cairo time)",
             "in": "query",
             "name": "date_from",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "date-time",
+                  "format": "date",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "First day, YYYY-MM-DD (inclusive, Cairo time)",
               "title": "Date From"
             }
           },
           {
+            "description": "Last day, YYYY-MM-DD (inclusive, Cairo time)",
             "in": "query",
             "name": "date_to",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "date-time",
+                  "format": "date",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Last day, YYYY-MM-DD (inclusive, Cairo time)",
               "title": "Date To"
             }
           },

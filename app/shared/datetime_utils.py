@@ -10,6 +10,8 @@ UTC datetime helpers — prefer these over ad hoc `datetime.utcnow()` / naive `c
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+
+from app.shared.exceptions import ValidationError
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -46,6 +48,18 @@ def cairo_day_bounds(d: date) -> tuple[datetime, datetime]:
     start = datetime.combine(d, time.min, tzinfo=CAIRO_TZ)
     end = datetime.combine(d + timedelta(days=1), time.min, tzinfo=CAIRO_TZ)
     return start, end
+
+
+def cairo_range_bounds(
+    date_from: date | None, date_to: date | None
+) -> tuple[datetime | None, datetime | None]:
+    """Inclusive Cairo calendar days → half-open [start, end) instants; either side may be open."""
+    if date_from and date_to and date_to < date_from:
+        raise ValidationError("date_to must be on or after date_from.")
+    return (
+        cairo_day_bounds(date_from)[0] if date_from else None,
+        cairo_day_bounds(date_to)[1] if date_to else None,
+    )
 
 
 def cairo_today() -> date:
