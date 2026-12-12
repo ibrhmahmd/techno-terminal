@@ -146,14 +146,20 @@ class GroupLifecycleService:
         if not session.get(Group, data.group_id):
             raise NotFoundError(f"Group {data.group_id} not found.")
 
-        # Phase 1: Get current active level
+        # Phase 1: Get current active level. None when the group's only running level
+        # was cancelled (#57): the group stays on its number and progresses from there.
         current_level = repo.get_current_group_level(session, data.group_id)
-        if not current_level:
-            raise BusinessRuleError(f"No active level found for group {data.group_id}")
-
-        current_level_number = current_level.level_number
-        # Use target_level if provided, otherwise default to next sequential level
-        new_level_number = data.target_level or (current_level_number + 1)
+        if current_level:
+            current_level_number = current_level.level_number
+        else:
+            group_row = session.get(Group, data.group_id)
+            if not repo.get_max_level_number(session, data.group_id):
+                raise BusinessRuleError(f"No active level found for group {data.group_id}")
+            current_level_number = group_row.level_number
+        # Default: the first number never used; a cancelled level's number is not reused (#57)
+        new_level_number = data.target_level or (
+            max(current_level_number, repo.get_max_level_number(session, data.group_id) or 0) + 1
+        )
 
         # Validate: target level must be greater than current level
         if new_level_number <= current_level_number:
@@ -171,7 +177,7 @@ class GroupLifecycleService:
             )
 
         # Phase 3: Complete current level (if enabled)
-        if data.complete_current_level:
+        if data.complete_current_level and current_level:
             repo.complete_group_level(session, data.group_id, current_level_number)
 
         # Phase 4: Get group and handle course override

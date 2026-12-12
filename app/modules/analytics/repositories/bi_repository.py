@@ -43,7 +43,7 @@ class BiRepository:
             SELECT 
                 c.name as course_name,
                 COUNT(e.id) FILTER (WHERE e.status = 'active') as active_count,
-                COUNT(e.id) FILTER (WHERE e.status = 'dropped') as dropped_count,
+                COUNT(e.id) FILTER (WHERE e.status = 'dropped' AND NOT COALESCE((e.metadata->>'cancelled_level')::boolean, false)) as dropped_count,
                 COUNT(e.id) as total_enrollments
             FROM courses c
             JOIN groups g ON c.id = g.course_id

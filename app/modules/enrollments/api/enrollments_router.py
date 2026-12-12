@@ -11,13 +11,18 @@ Role policy:
   WRITE -> require_admin
 """
 from typing import Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 
 from app.api.schemas.common import ApiResponse
 from app.modules.enrollments.api.schemas.enrollment import EnrollmentPublic, StudentEnrollmentSummaryPublic
 from app.api.deps import require_admin, require_any
 from app.modules.academics import ProgressLevelDTO
-from app.modules.enrollments.api.schemas.progress import ProgressGroupLevelRequest, ProgressGroupLevelResult
+from app.modules.enrollments.api.schemas.progress import (
+    CancelLevelInput,
+    CancelLevelResult,
+    ProgressGroupLevelRequest,
+    ProgressGroupLevelResult,
+)
 from app.modules.enrollments.schemas.enrollment_schemas import EnrollStudentInput, TransferStudentInput, UpdateEnrollmentInput
 from app.modules.auth import User
 from app.modules.enrollments.api.deps import (
@@ -224,4 +229,37 @@ def progress_group_level(
             message=result.message,
         ),
         message=result.message,
+    )
+
+
+# ── POST /academics/groups/{group_id}/levels/{level_number}/cancel ────────────
+
+@progress_router.post(
+    "/academics/groups/{group_id}/levels/{level_number}/cancel",
+    response_model=ApiResponse[CancelLevelResult],
+    summary="Cancel a group level",
+)
+def cancel_group_level_endpoint(
+    group_id: int,
+    level_number: int,
+    body: CancelLevelInput = Body(...),
+    current_user: User = Depends(require_admin),
+    svc: EnrollmentLifecycleService = Depends(get_enrollment_lifecycle_service),
+):
+    """
+    Cancel a level that hasn't been completed (archive, #57). Its scheduled sessions
+    are cancelled, its students' enrolments dropped with nothing owed and their
+    previous level reopened; students left with no group go to the waiting list.
+    Refused (409) while the level has payments. Requires admin privileges.
+    """
+    result = svc.cancel_group_level(group_id, level_number, body.reason, current_user.id)
+    return ApiResponse(
+        data=CancelLevelResult(
+            level_id=result.level_id,
+            level_number=result.level_number,
+            status=result.status,
+            cancelled_at=result.cancelled_at,
+            reason=body.reason,
+        ),
+        message=f"Level {level_number} cancelled successfully.",
     )

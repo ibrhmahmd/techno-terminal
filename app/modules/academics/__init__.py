@@ -35,6 +35,7 @@ from .schemas.group_lifecycle_schemas import (
     NextLevelCreationResult,
     SessionSummaryDTO,
 )
+from .schemas.group_level_schemas import LevelCancellationResult
 from .schemas.group_details_schemas import (
     LevelDeleteResultDTO,
     CourseLookupDTO,
@@ -72,6 +73,7 @@ __all__ = [
     "GroupLifecycleService",
     "GroupDetailsService",
     "GroupLevelService",
+    "LevelCancellationResult",
     "GroupDirectoryService",
     "GroupAnalyticsService",
     # Models
