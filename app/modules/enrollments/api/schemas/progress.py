@@ -1,13 +1,14 @@
 """
 app/modules/enrollments/api/schemas/progress.py
 ───────────────────────────────────────────────
-HTTP schemas for POST /academics/groups/{id}/progress-level (served by enrollments).
+HTTP schemas for POST /academics/groups/{id}/progress-level and
+.../levels/{n}/cancel (served by enrollments).
 """
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ProgressGroupLevelRequest(BaseModel):
@@ -32,3 +33,21 @@ class ProgressGroupLevelResult(BaseModel):
     enrollments_migrated: int
     sessions_created: int
     message: str
+
+
+class CancelLevelInput(BaseModel):
+    """Input schema for cancelling a group level."""
+    reason: str | None = Field(
+        None,
+        max_length=500,
+        description="Optional reason for cancellation"
+    )
+
+
+class CancelLevelResult(BaseModel):
+    """Response schema for cancelled level."""
+    level_id: int
+    level_number: int
+    status: str
+    cancelled_at: datetime
+    reason: str | None

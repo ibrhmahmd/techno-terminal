@@ -578,7 +578,8 @@ class ReportsRepository:
             drop_res = session.execute(text("""
                 SELECT COUNT(*) AS dropped_enrollments
                 FROM enrollments 
-                WHERE status = 'dropped' AND (updated_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
+                WHERE status = 'dropped' AND NOT COALESCE((metadata->>'cancelled_level')::boolean, false)
+                  AND (updated_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
             """), {"start": week_start, "end": week_end}).one_or_none()
             dto.dropped_enrollments = drop_res.dropped_enrollments if drop_res else 0
 
@@ -708,7 +709,7 @@ class ReportsRepository:
             enr_res = session.execute(text("""
                 SELECT 
                     COUNT(*) FILTER (WHERE COALESCE(enrolled_at, (created_at AT TIME ZONE 'Africa/Cairo')::date) BETWEEN :start AND :end) AS new_enrollments,
-                    COUNT(*) FILTER (WHERE status = 'dropped' AND (updated_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end) AS dropped_enrollments
+                    COUNT(*) FILTER (WHERE status = 'dropped' AND NOT COALESCE((metadata->>'cancelled_level')::boolean, false) AND (updated_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end) AS dropped_enrollments
                 FROM enrollments 
             """), {"start": month_start, "end": month_end}).one_or_none()
             if enr_res:
@@ -834,7 +835,7 @@ class ReportsRepository:
                     (SELECT COUNT(*) FROM enrollments e4 
                      JOIN groups g4 ON e4.group_id = g4.id
                      WHERE g4.course_id = c.id 
-                       AND e4.status = 'dropped' 
+                       AND e4.status = 'dropped' AND NOT COALESCE((e4.metadata->>'cancelled_level')::boolean, false)
                        AND (e4.updated_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
                     ) AS drops_count
                 FROM courses c

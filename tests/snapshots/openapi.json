@@ -19948,7 +19948,7 @@
     },
     "/api/v1/academics/groups/{group_id}/levels/{level_number}/cancel": {
       "post": {
-        "description": "Cancel a group level that hasn't been completed yet.\nRequires admin privileges.",
+        "description": "Cancel a level that hasn't been completed (archive, #57). Its scheduled sessions\nare cancelled, its students' enrolments dropped with nothing owed and their\nprevious level reopened; students left with no group go to the waiting list.\nRefused (409) while the level has payments. Requires admin privileges.",
         "operationId": "cancel_group_level_endpoint_api_v1_academics_groups__group_id__levels__level_number__cancel_post",
         "parameters": [
           {
@@ -20009,8 +20009,8 @@
         ],
         "summary": "Cancel a group level",
         "tags": [
-          "Academics \u2014 Group Lifecycle",
-          "Academics \u2014 Group Lifecycle"
+          "Academics \u2014 Groups",
+          "Academics \u2014 Groups"
         ]
       }
     },

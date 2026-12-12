@@ -36,3 +36,13 @@ class UpdateLevelInput(BaseModel):
     course_id: Optional[int] = None
     price_override: Optional[Decimal] = Field(None, ge=0)
     notes: Optional[str] = None
+
+
+class LevelCancellationResult(BaseModel):
+    """What the academics half of a level cancel changed (#57)."""
+    level_id: int
+    level_number: int
+    status: str
+    cancelled_at: datetime
+    previous_level_number: Optional[int] = None
+    sessions_cancelled: int

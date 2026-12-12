@@ -154,7 +154,7 @@ class AcademicRepository:
                 c.name as course_name,
                 COUNT(e.id) FILTER (WHERE e.status = 'active' OR e.status = 'completed') as started_count,
                 COUNT(e.id) FILTER (WHERE e.status = 'completed') as completed_count,
-                COUNT(e.id) FILTER (WHERE e.status = 'dropped') as dropped_count,
+                COUNT(e.id) FILTER (WHERE e.status = 'dropped' AND NOT COALESCE((e.metadata->>'cancelled_level')::boolean, false)) as dropped_count,
                 COUNT(e.id) FILTER (WHERE e.status = 'active') as in_progress_count,
                 CASE 
                     WHEN COUNT(e.id) FILTER (WHERE e.status = 'active' OR e.status = 'completed') = 0 

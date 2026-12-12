@@ -4,7 +4,7 @@ app/modules/academics/repositories/group_level_repository.py
 Repository functions for Group Levels (OTS Levels).
 """
 from typing import Sequence
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 from app.shared.datetime_utils import utc_now
 from app.shared.audit_utils import apply_update_audit
 from app.modules.academics.models.group_level_models import GroupLevel
@@ -70,6 +70,12 @@ def complete_group_level(
         session.add(level)
         session.flush()
     return level
+
+
+def get_max_level_number(session: Session, group_id: int) -> int | None:
+    """Highest level number the group has ever used, cancelled levels included (#57)."""
+    stmt = select(func.max(GroupLevel.level_number)).where(GroupLevel.group_id == group_id)
+    return session.exec(stmt).one()
 
 
 def get_current_group_level(session: Session, group_id: int) -> GroupLevel | None:

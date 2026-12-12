@@ -5,7 +5,7 @@ Router for group level lifecycle and analytics endpoints.
 
 Covers:
 - Level detail retrieval
-- Level completion and cancellation
+- Level updates
 - Enrollment analytics
 - Instructor assignment analytics
 
@@ -16,7 +16,6 @@ from fastapi import APIRouter, Body, Depends, Query
 from app.api.schemas.common import ApiResponse
 from app.shared.exceptions import NotFoundError
 from app.shared.constants import EnrollmentStatus
-from app.shared.datetime_utils import utc_now
 from app.api.deps import (
     require_any,
     require_admin,
@@ -32,7 +31,6 @@ from app.modules.academics.schemas.group_analytics_schemas import (
     GroupEnrollmentHistoryResponseDTO,
     GroupInstructorHistoryResponseDTO,
 )
-from app.modules.academics.api.schemas.group_lifecycle import CancelLevelInput, CancelLevelResult
 from app.modules.academics.api.schemas.group_level import (
     GroupLevelPublic,
 )
@@ -57,40 +55,6 @@ def get_group_level(
     """Returns detailed level information including course and instructor names."""
     level = svc.get_level_by_number(group_id, level_number)
     return ApiResponse(data=GroupLevelPublic.model_validate(level))
-
-
-
-
-
-# ── POST /academics/groups/{group_id}/levels/{level_number}/cancel ────────────
-
-@router.post(
-    "/academics/groups/{group_id}/levels/{level_number}/cancel",
-    response_model=ApiResponse[CancelLevelResult],
-    summary="Cancel a group level",
-)
-def cancel_group_level_endpoint(
-    group_id: int,
-    level_number: int,
-    body: CancelLevelInput = Body(...),
-    _user: User = Depends(require_admin),
-    svc: GroupLevelService = Depends(get_group_level_service),
-):
-    """
-    Cancel a group level that hasn't been completed yet.
-    Requires admin privileges.
-    """
-    cancelled_level = svc.cancel_level(group_id, level_number, body.reason)
-    return ApiResponse(
-        data=CancelLevelResult(
-            level_id=cancelled_level.id,
-            level_number=cancelled_level.level_number,
-            status=cancelled_level.status,
-            cancelled_at=cancelled_level.updated_at or utc_now(),
-            reason=body.reason,
-        ),
-        message=f"Level {level_number} cancelled successfully.",
-    )
 
 
 # ── PATCH /academics/groups/{group_id}/levels/{level_number} ──────────────────

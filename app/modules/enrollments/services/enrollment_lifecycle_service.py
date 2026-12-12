@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List, Optional
 from sqlmodel import select
 from app.db.uow import UnitOfWork
-from app.modules.academics import GroupLifecycleService
+from app.modules.academics import GroupLevelService, GroupLifecycleService
 from app.modules.academics.models import Course, Group
-from app.modules.crm import StudentActivityService
+from app.modules.crm import StudentActivityService, StudentCrudService, StudentStatus
+from app.modules.crm.models import Student
 from app.modules.enrollments.models.enrollment_models import Enrollment
 from app.modules.enrollments.schemas.enrollment_lifecycle_schemas import (
     MigrateEnrollmentsDTO,
@@ -16,7 +17,7 @@ from app.shared.exceptions import NotFoundError
 from app.shared.datetime_utils import cairo_today, utc_now
 
 if TYPE_CHECKING:
-    from app.modules.academics import ProgressLevelDTO
+    from app.modules.academics import LevelCancellationResult, ProgressLevelDTO
 
 
 class EnrollmentLifecycleService:
@@ -159,3 +160,90 @@ class EnrollmentLifecycleService:
             new_enrollment_ids=new_enrollment_ids,
             total_amount_due=total_amount_due,
         )
+
+    def cancel_group_level(
+        self,
+        group_id: int,
+        level_number: int,
+        reason: Optional[str] = None,
+        performed_by: Optional[int] = None,
+    ) -> LevelCancellationResult:
+        """
+        Cancel a level as an archive (#57): nothing is deleted, nothing stays live.
+
+        Academics cancels the level, its scheduled sessions and moves the group back.
+        Here, in the same transaction: the level's active enrolments are dropped with
+        nothing owed (the original amounts kept in metadata, tagged so churn reports skip
+        them), those students get their previous-level enrolment back, and students left
+        with no active enrolment anywhere go to the waiting list. No notifications.
+        """
+        session = self._uow.session
+        cancelled = GroupLevelService(self._uow).cancel_level(group_id, level_number, reason)
+        now = utc_now()
+
+        dropped = list(session.exec(select(Enrollment).where(
+            Enrollment.group_id == group_id,
+            Enrollment.level_number == level_number,
+            Enrollment.status == "active",
+        )).all())
+        for enr in dropped:
+            enr.enrollment_metadata = {
+                **(enr.enrollment_metadata or {}),
+                "cancelled_level": True,
+                "original_amount_due": enr.amount_due,
+                "original_discount": enr.discount_applied,
+                "cancelled_at": now.isoformat(),
+            }
+            enr.status = "dropped"
+            enr.amount_due = 0
+            enr.discount_applied = 0
+            enr.updated_at = now
+            session.add(enr)
+        # idx_enrollments_active_unique: one active row per (student, group); drop first
+        session.flush()
+
+        student_ids = [e.student_id for e in dropped]
+        if cancelled.previous_level_number is not None and student_ids:
+            for enr in session.exec(select(Enrollment).where(
+                Enrollment.group_id == group_id,
+                Enrollment.level_number == cancelled.previous_level_number,
+                Enrollment.status == "completed",
+                Enrollment.student_id.in_(student_ids),
+            )).all():
+                enr.status = "active"
+                enr.updated_at = now
+                session.add(enr)
+            session.flush()
+
+        activity_svc = StudentActivityService(self._uow)
+        for enr in dropped:
+            activity_svc.log_activity(
+                student_id=enr.student_id,
+                activity_type="academic",
+                activity_subtype="level_cancelled",
+                reference_type="enrollment",
+                reference_id=enr.id,
+                description=f"Level {level_number} cancelled in Group {group_id}",
+                metadata={"notes": reason} if reason else None,
+                performed_by=performed_by,
+            )
+
+        if student_ids:
+            still_active = set(session.exec(select(Enrollment.student_id).where(
+                Enrollment.student_id.in_(student_ids),
+                Enrollment.status == "active",
+            )).all())
+            orphans = session.exec(select(Student.id).where(
+                Student.id.in_(set(student_ids) - still_active),
+                Student.status == StudentStatus.ACTIVE,
+            )).all()
+            students = StudentCrudService(self._uow, activity_svc)
+            for student_id in orphans:
+                students.update_status(
+                    student_id, StudentStatus.WAITING,
+                    notes=f"Level {level_number} cancelled",
+                    changed_by_user_id=performed_by,
+                )
+
+        self._uow.commit()
+        return cancelled
