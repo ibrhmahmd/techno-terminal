@@ -153,64 +153,6 @@ class StudentRepository:
         self._session.flush()
         return True
 
-    def hard_delete(self, student_id: int) -> bool:
-        """
-        Permanently deletes a student and all related data.
-        Admin-only operation - cannot be undone.
-        """
-        from sqlalchemy import text
-        student = self._session.get(Student, student_id)
-        if not student:
-            return False
-        
-        # 1. Delete student_activity_log records
-        self._session.execute(
-            text("DELETE FROM student_activity_log WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 2. Delete attendance records
-        self._session.execute(
-            text("DELETE FROM attendance WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 3. Delete payments records (before team_members: payments.team_member_id has no ON DELETE rule)
-        self._session.execute(
-            text("DELETE FROM payments WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 4. Delete team_members records
-        self._session.execute(
-            text("DELETE FROM team_members WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 5. Delete enrollment_level_history records
-        self._session.execute(
-            text("DELETE FROM enrollment_level_history WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 6. Delete enrollments records
-        self._session.execute(
-            text("DELETE FROM enrollments WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 7. Delete student_parents junction records
-        self._session.execute(
-            text("DELETE FROM student_parents WHERE student_id = :student_id"),
-            {"student_id": student_id}
-        )
-        
-        # 8. Delete the student
-        self._session.delete(student)
-        self._session.flush()
-        return True
-
-
     def get_student_balance_summary(self, student_id: int) -> StudentBalanceSummaryDTO:
         """
         Get total due, total discounts, total paid, net balance, enrollment count and unpaid enrollments

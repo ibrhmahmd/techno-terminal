@@ -344,20 +344,6 @@ class StudentCrudService:
 
         return success
 
-    def hard_delete_student(self, student_id: int) -> bool:
-        """
-        Permanently delete a student and all related data.
-        Admin-only operation - cannot be undone.
-        """
-        student = self._students.get_by_id(student_id, include_deleted=True)
-        if not student:
-            return False
-
-        success = self._students.hard_delete(student_id)
-        if success:
-            self._uow.commit()
-        return success
-
     def list_deleted_students(self, limit: int = 100, offset: int = 0) -> List[StudentSummaryDTO]:
         """List all soft-deleted students (for admin recovery)."""
         return self._students.get_deleted(limit=limit, offset=offset)

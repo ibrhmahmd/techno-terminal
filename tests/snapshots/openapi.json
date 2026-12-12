@@ -26035,55 +26035,6 @@
         ]
       }
     },
-    "/api/v1/crm/students/{student_id}/hard": {
-      "delete": {
-        "description": "Admin-only: Permanently removes a student and all related data. Cannot be undone.",
-        "operationId": "hard_delete_student_api_v1_crm_students__student_id__hard_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "student_id",
-            "required": true,
-            "schema": {
-              "title": "Student Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_StudentDeletionResult_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Permanently delete a student",
-        "tags": [
-          "CRM \u2014 Students",
-          "CRM \u2014 Students"
-        ]
-      }
-    },
     "/api/v1/crm/students/{student_id}/history": {
       "get": {
         "description": "Retrieve activity timeline for a specific student.",

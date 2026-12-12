@@ -582,42 +582,6 @@ def test_restore_student_unknown(client_with_uow, override_auth, mock_admin_head
     assert body["error"] == "NotFoundError"
 
 
-# ── DELETE /crm/students/{student_id}/hard ─────────────────────────────────────
-
-
-def test_hard_delete_student(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE /crm/students/{student_id}/hard permanently deletes student and returns StudentDeletionResult."""
-    student = _make_student(db_session, full_name=f"To Hard Delete {_short()}")
-
-    r = client_with_uow.delete(
-        f"/api/v1/crm/students/{student.id}/hard",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 200
-    body = r.json()
-    assert set(body) == {"success", "data", "message"}
-    assert body["success"] is True
-    assert "permanently" in body["message"].lower()
-    data = body["data"]
-    assert set(data) >= {"student_id", "status"}
-    assert data["student_id"] == student.id
-    assert data["status"] == "permanently_deleted"
-
-
-def test_hard_delete_student_not_found(client_with_uow, override_auth, mock_admin_headers):
-    """DELETE /crm/students/999999999/hard returns 404 with error 'NotFound'."""
-    r = client_with_uow.delete(
-        "/api/v1/crm/students/999999999/hard",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 404
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "NotFoundError"
-
-
 # ── GET /crm/admin/deleted-students ────────────────────────────────────────────
 
 
