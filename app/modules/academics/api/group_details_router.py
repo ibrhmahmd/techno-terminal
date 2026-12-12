@@ -15,11 +15,8 @@ Auth: GET=require_any, DELETE=require_admin
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.api.schemas.common import ApiResponse
-from app.api.deps import require_any, require_admin
-from app.modules.academics.api.deps import (
-    get_group_details_service,
-    get_lifecycle_service,
-)
+from app.api.deps import require_any
+from app.modules.academics.api.deps import get_group_details_service
 from app.modules.academics.services.group_details_service import GroupDetailsService
 from app.modules.academics.schemas.group_details_schemas import (
     GroupLevelsDetailedResponseDTO,
@@ -27,45 +24,8 @@ from app.modules.academics.schemas.group_details_schemas import (
     GroupPaymentsResponseDTO,
     GroupEnrollmentsResponseDTO,
 )
-from app.modules.academics.services.group_lifecycle_service import GroupLifecycleService
-from app.modules.academics.schemas.group_lifecycle_schemas import DeleteLevelResult
 
 router = APIRouter(tags=["Academics — Group Details"])
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# DELETE /academics/groups/{group_id}/levels/{level_number}
-# ═══════════════════════════════════════════════════════════════════════════════
-
-@router.delete(
-    "/academics/groups/{group_id}/levels/{level_number}",
-    response_model=ApiResponse[DeleteLevelResult],
-    summary="Delete a level (hard delete with cascade)",
-    responses={
-        404: {"description": "Level not found"},
-        409: {"description": "Level has sessions or enrollments - cannot delete"},
-    },
-)
-def delete_level(
-    group_id: int = Path(..., ge=1, description="Group ID"),
-    level_number: int = Path(..., ge=1, description="Level number"),
-    _user=Depends(require_admin),
-    svc: GroupLifecycleService = Depends(get_lifecycle_service),
-):
-    """
-    Hard delete a level (undo progression) if it has no payments or attendance.
-    
-    Returns the deleted level info and counts of cascade-deleted items.
-    
-    **Error cases:**
-    - 404: Level not found
-    - 409: Level has payments or attendance records
-    """
-    result = svc.delete_level(group_id, level_number)
-    return ApiResponse(
-        data=result,
-        message=f"Level {level_number} deleted successfully.",
-    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
