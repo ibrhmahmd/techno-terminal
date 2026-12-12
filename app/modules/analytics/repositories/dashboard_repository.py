@@ -199,6 +199,7 @@ class DashboardRepository:
                 s.end_time,
                 s.status,
                 s.is_extra_session,
+                s.notes,
                 s.actual_instructor_id,
                 s.is_substitute,
                 COALESCE(e.full_name, 'Unassigned') AS instructor_name
@@ -221,6 +222,7 @@ class DashboardRepository:
                 time_end=str(row_dict['end_time'])[:5] if row_dict['end_time'] else '',
                 status=row_dict['status'],
                 is_extra_session=row_dict.get('is_extra_session') or False,
+                notes=row_dict['notes'],
                 actual_instructor_id=row_dict['actual_instructor_id'] or 0,
                 instructor_name=row_dict.get('instructor_name'),
                 is_substitute=row_dict.get('is_substitute') or False,

@@ -81,6 +81,7 @@ class SessionWithAttendanceDTO(BaseModel):
     time_end: str  # "16:30"
     status: str  # "scheduled" | "completed" | "cancelled"
     is_extra_session: bool
+    notes: Optional[str] = None
     
     # Per-session instructor (may differ from group's default instructor)
     actual_instructor_id: int
