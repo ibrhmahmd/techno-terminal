@@ -63,8 +63,8 @@ class StudentProfileService:
         """
         Get complete student profile with parent, enrollments, balance, and siblings.
         """
-        # Get student with primary parent
-        student, parent = self._students.get_student_with_parent(student_id)
+        # Soft-deleted students load too, so the profile can offer Restore (#366)
+        student, parent = self._students.get_student_with_parent(student_id, include_deleted=True)
         if not student:
             raise NotFoundError(f"Student {student_id} not found")
 
@@ -160,6 +160,7 @@ class StudentProfileService:
             waiting_notes=student.waiting_notes,
             created_at=student.created_at,
             updated_at=student.updated_at,
+            deleted_at=student.deleted_at,
             primary_parent=primary_parent,
             enrollments=enrollments_list,
             current_enrollment=current_enrollment,
