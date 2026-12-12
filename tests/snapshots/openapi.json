@@ -14465,6 +14465,18 @@
             ],
             "title": "Date Of Birth"
           },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
           "enrollment_attendance": {
             "items": {
               "$ref": "#/components/schemas/StudentEnrollmentAttendanceItem"

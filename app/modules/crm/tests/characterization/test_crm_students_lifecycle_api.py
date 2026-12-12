@@ -369,7 +369,7 @@ def test_get_student_details(client_with_uow, override_auth, mock_admin_headers,
         "id", "full_name", "date_of_birth", "age", "gender", "phone", "notes",
         "status", "is_active", "school_name",
         "waiting_since", "waiting_priority", "waiting_notes",
-        "created_at", "updated_at",
+        "created_at", "updated_at", "deleted_at",
         "primary_parent", "enrollments", "current_enrollment",
         "sessions_attended_count", "sessions_absent_count", "last_session_attended",
         "enrollment_attendance", "balance_summary", "siblings",
@@ -378,6 +378,7 @@ def test_get_student_details(client_with_uow, override_auth, mock_admin_headers,
     assert data["full_name"] == student.full_name
     assert data["status"] == "active"
     assert data["is_active"] is True
+    assert data["deleted_at"] is None
     assert isinstance(data["age"], (int, type(None)))
     assert isinstance(data["enrollments"], list)
     assert isinstance(data["siblings"], list)
@@ -386,6 +387,17 @@ def test_get_student_details(client_with_uow, override_auth, mock_admin_headers,
         "total_due", "total_discounts", "total_paid", "net_balance",
         "enrollment_count", "unpaid_enrollments",
     }
+
+
+def test_get_student_details_of_soft_deleted_student(client_with_uow, override_auth, mock_admin_headers, db_session):
+    """#366: a soft-deleted student's profile still loads, with deleted_at set, so the UI can offer Restore."""
+    student = _make_student(db_session, full_name=f"Deleted Detail {_short()}", deleted_at=utc_now())
+
+    r = client_with_uow.get(f"/api/v1/crm/students/{student.id}/details", headers=mock_admin_headers)
+
+    assert r.status_code == 200
+    assert r.json()["data"]["id"] == student.id
+    assert r.json()["data"]["deleted_at"] is not None
 
 
 def test_get_student_details_not_found(client_with_uow, override_auth, mock_admin_headers):

@@ -423,7 +423,7 @@ class StudentRepository:
         return result
 
     def get_student_with_parent(
-        self, student_id: int
+        self, student_id: int, include_deleted: bool = False
     ) -> Tuple[Optional[Student], Optional["Parent"]]:
         """Get a student with their primary parent (if any).
         
@@ -433,7 +433,7 @@ class StudentRepository:
         from app.modules.crm.models.parent_models import Parent
         
         # Get student
-        student = self.get_by_id(student_id)
+        student = self.get_by_id(student_id, include_deleted=include_deleted)
         if not student:
             return None, None
         
