@@ -539,31 +539,6 @@ def restore_student(
         raise NotFoundError(f"Student {student_id} not found")
 
 
-@router.delete(
-    "/students/{student_id}/hard",
-    response_model=ApiResponse[StudentDeletionResult],
-    summary="Permanently delete a student",
-    description="Admin-only: Permanently removes a student and all related data. Cannot be undone."
-)
-def hard_delete_student(
-    student_id: int,
-    current_user: User = Depends(require_admin),
-    svc: StudentCrudService = Depends(get_student_crud_service),
-):
-    """Permanently delete a student (cannot be undone)."""
-    try:
-        success = svc.hard_delete_student(student_id)
-        if not success:
-            raise NotFoundError(f"Student {student_id} not found")
-
-        return ApiResponse(
-            data={"student_id": student_id, "status": "permanently_deleted"},
-            message="Student permanently deleted. This action cannot be undone."
-        )
-    except NotFoundError:
-        raise NotFoundError(f"Student {student_id} not found")
-
-
 @router.get(
     "/admin/deleted-students",
     response_model=ApiResponse[List[StudentListingDTO]],

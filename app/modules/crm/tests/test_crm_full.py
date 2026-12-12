@@ -140,24 +140,6 @@ class TestStudentCRUD:
         assert resp.status_code == 404
         assert resp.json()["error"] == "NotFoundError"
 
-    def test_delete_student_success(self, client, mock_admin_headers, override_auth):
-        create_resp = create_student_via_api(client, mock_admin_headers)
-        sid = create_resp.json()["data"]["id"]
-
-        resp = client.delete(
-            f"/api/v1/crm/students/{sid}/hard", headers=mock_admin_headers
-        )
-        assert resp.status_code == 200
-        assert resp.json()["success"] is True
-
-        # Verify gone
-        get_resp = client.get(f"/api/v1/crm/students/{sid}", headers=mock_admin_headers)
-        assert get_resp.status_code == 404
-
-    def test_delete_student_not_found(self, client, mock_admin_headers, override_auth):
-        resp = client.delete("/api/v1/crm/students/99999/hard", headers=mock_admin_headers)
-        assert resp.status_code == 404
-
     def test_soft_delete_and_restore(self, client, mock_admin_headers, override_auth):
         create_resp = create_student_via_api(client, mock_admin_headers)
         sid = create_resp.json()["data"]["id"]
