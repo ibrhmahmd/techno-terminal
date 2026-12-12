@@ -67,6 +67,15 @@ def cairo_today() -> date:
     return utc_now().astimezone(CAIRO_TZ).date()
 
 
+def age_in_years(dob: Optional[date]) -> Optional[int]:
+    """Whole years from a date of birth to today in Cairo; None without a date."""
+    if not dob:
+        return None
+    dob_d = dob.date() if isinstance(dob, datetime) else dob
+    today = cairo_today()
+    return today.year - dob_d.year - ((today.month, today.day) < (dob_d.month, dob_d.day))
+
+
 def time_to_str(value) -> Optional[str]:
     """
     Convert datetime.time to ISO format string.

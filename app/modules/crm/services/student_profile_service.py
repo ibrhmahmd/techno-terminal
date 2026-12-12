@@ -7,7 +7,7 @@ from typing import Optional, List
 from app.modules.crm.models.student_models import Student
 from app.db.uow import UnitOfWork
 from app.modules.crm.repositories.student_repository import StudentRepository
-from app.modules.crm.validators.student_validator import StudentValidator
+from app.shared.datetime_utils import age_in_years
 from app.modules.crm.schemas.student_details import (
     StudentWithDetails,
     ParentInfo,
@@ -69,7 +69,7 @@ class StudentProfileService:
             raise NotFoundError(f"Student {student_id} not found")
 
         # Compute age
-        age = StudentValidator.compute_age(student.date_of_birth)
+        age = age_in_years(student.date_of_birth)
 
         # Build parent info
         primary_parent = None

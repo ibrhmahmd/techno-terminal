@@ -65,8 +65,8 @@ class TestStudentsRead:
         assert student_data["full_name"] == s_name
         assert student_data["date_of_birth"] == "2015-05-15"
         
-        from app.modules.crm.validators.student_validator import StudentValidator
-        expected_age = StudentValidator.compute_age(date(2015, 5, 15))
+        from app.shared.datetime_utils import age_in_years
+        expected_age = age_in_years(date(2015, 5, 15))
         assert student_data["age"] == expected_age
         
         assert student_data["current_group_name"] == g_name
