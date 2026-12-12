@@ -43,7 +43,7 @@ from app.modules.crm.schemas import (
 )
 from app.modules.auth import User
 from app.shared.exceptions import NotFoundError, ValidationError
-from app.modules.crm.validators.student_validator import StudentValidator
+from app.shared.datetime_utils import age_in_years
 from app.shared.constants import DAY_ABBREV_MAP
 
 
@@ -92,7 +92,7 @@ def search_students(
                 status=s.status,
                 phone=s.phone,
                 date_of_birth=s.date_of_birth,
-                age=StudentValidator.compute_age(s.date_of_birth),
+                age=age_in_years(s.date_of_birth),
                 gender=s.gender,
                 current_group_name=s.current_group_name,
                 has_unpaid_balance=s.has_unpaid_balance,

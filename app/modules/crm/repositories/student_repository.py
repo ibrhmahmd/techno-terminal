@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from app.modules.crm.schemas import StudentBalanceSummaryDTO, StudentSummaryDTO
-from app.modules.crm.validators.student_validator import StudentValidator
+from app.shared.datetime_utils import age_in_years
 from app.modules.crm.schemas.student_details import SiblingInfo
 from app.modules.crm.models import Student, StudentStatus, StudentParent, Parent
 from app.shared.datetime_utils import cairo_today, utc_now
@@ -78,7 +78,7 @@ class StudentRepository:
         return [
             StudentSummaryDTO(
                 **{**row, "status": str(row["status"])},
-                age=StudentValidator.compute_age(row["date_of_birth"]),
+                age=age_in_years(row["date_of_birth"]),
             )
             for row in rows
         ]

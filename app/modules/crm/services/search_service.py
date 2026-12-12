@@ -18,7 +18,21 @@ from app.modules.crm.schemas import (
 )
 from app.modules.crm.schemas.student_schemas import StudentStatusSummaryDTO
 from app.modules.crm.schemas.waiting_list import WaitingListStudentDTO
-from app.modules.crm.validators.student_validator import StudentValidator
+
+
+def _default_age_bracket(age: int) -> str:
+    """Age bracket key used when the caller gives no custom buckets."""
+    if 4 <= age < 7:
+        return "age_4_7"
+    if 7 <= age < 9:
+        return "age_7_9"
+    if 9 <= age < 12:
+        return "age_9_12"
+    if 12 <= age < 15:
+        return "age_12_15"
+    if age >= 15:
+        return "age_15_plus"
+    return "unknown"
 
 
 class SearchService:
@@ -127,7 +141,7 @@ class SearchService:
             return "unknown"
         if age_buckets:
             return next((b.key for b in age_buckets if b.contains(student.age)), "unknown")
-        return StudentValidator.classify_age_bracket(student.age)
+        return _default_age_bracket(student.age)
 
     def filter_students(self, filters: StudentFilterDTO) -> StudentFilterResultDTO:
         """

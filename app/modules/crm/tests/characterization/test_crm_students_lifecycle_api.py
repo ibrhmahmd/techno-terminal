@@ -636,7 +636,7 @@ def test_list_deleted_students(client_with_uow, override_auth, mock_admin_header
 def test_list_deleted_students_fills_age_group_and_balance(client_with_uow, override_auth, mock_admin_headers, db_session):
     """Deleted students carry age, last group and unpaid flag (#177; they were always empty)."""
     from app.testing.db_helpers import create_test_course, create_test_group, create_test_enrollment
-    from app.modules.crm.validators.student_validator import StudentValidator
+    from app.shared.datetime_utils import age_in_years
 
     student = _make_student(db_session, full_name=f"Deleted Owes {_short()}", date_of_birth=date(2014, 6, 1))
     course = create_test_course(db_session, name=f"DelCourse {_short()}")
@@ -652,7 +652,7 @@ def test_list_deleted_students_fills_age_group_and_balance(client_with_uow, over
 
     assert r.status_code == 200
     item = next(i for i in r.json()["data"] if i["id"] == student.id)
-    assert item["age"] == StudentValidator.compute_age(date(2014, 6, 1))
+    assert item["age"] == age_in_years(date(2014, 6, 1))
     assert item["current_group_name"] == group.name
     assert item["has_unpaid_balance"] is True
 

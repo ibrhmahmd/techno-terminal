@@ -12,7 +12,7 @@ from app.modules.crm.schemas import (
     StudentFilterItemDTO,
 )
 from app.modules.crm.schemas.waiting_list import WaitingListStudentDTO
-from app.modules.crm.validators.student_validator import StudentValidator
+from app.shared.datetime_utils import age_in_years
 from app.modules.crm.schemas.student_schemas import StudentStatusSummaryDTO
 
 
@@ -198,7 +198,7 @@ class SearchRepository:
                 gender=row.gender,
                 status=str(row.status) if row.status else "waiting",
                 date_of_birth=row.date_of_birth,
-                age=StudentValidator.compute_age(row.date_of_birth),
+                age=age_in_years(row.date_of_birth),
                 has_unpaid_balance=row.has_unpaid_balance or False,
                 waiting_since=row.waiting_since,
                 waiting_priority=row.waiting_priority,
@@ -435,7 +435,7 @@ class SearchRepository:
 
         students = []
         for row in rows:
-            age = StudentValidator.compute_age(row.date_of_birth)
+            age = age_in_years(row.date_of_birth)
 
             enrolled_courses = list(row.enrolled_courses) if row.enrolled_courses else []
 
