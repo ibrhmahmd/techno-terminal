@@ -5,14 +5,12 @@ Orchestration service for complex group workflows.
 Coordinates group, level, and session work for a group's lifecycle.
 """
 
-from sqlmodel import select, delete
 
 from app.db.uow import UnitOfWork
 from app.modules.academics.models import Course, Group, CourseSession
 from app.modules.academics.models.group_level_models import (
     GroupLevel, GroupCourseHistory,
 )
-from app.modules.enrollments.models import EnrollmentLevelHistory
 from app.modules.hr.models import Employee
 import app.modules.academics.repositories.group_level_repository as repo
 from app.shared.exceptions import BusinessRuleError, NotFoundError
@@ -24,14 +22,10 @@ from app.modules.academics.schemas.group_lifecycle_schemas import (
     GroupCreationResult,
     NextLevelCreationResult,
     SessionSummaryDTO,
-    DeleteLevelResult,
 )
 from app.modules.academics.schemas.group_schemas import ScheduleGroupInput as CreateGroupDTO
 from app.shared.time_helpers import next_weekday, fmt_12h
 from app.shared.datetime_utils import cairo_today, utc_now
-from app.modules.enrollments.models.enrollment_models import Enrollment
-from app.modules.attendance.models.attendance_models import Attendance
-from app.modules.crm.models.activity_models import StudentActivityLog
 
 
 class GroupLifecycleService:
@@ -275,140 +269,4 @@ class GroupLifecycleService:
             start_time=session.start_time.isoformat() if session.start_time else None,
             end_time=session.end_time.isoformat() if session.end_time else None,
             status=session.status,
-        )
-
-    def delete_level(self, group_id: int, level_number: int) -> DeleteLevelResult:
-        """
-        Delete a level and cascade-remove all related records.
-        """
-
-        session = self._uow.session
-        # 1. Fetch group
-        group = session.get(Group, group_id)
-        if not group:
-            raise NotFoundError(f"Group {group_id} not found")
-
-        # 2. Fetch target level
-        level = repo.get_group_level_by_number(session, group_id, level_number)
-        if not level:
-            raise NotFoundError(f"Level {level_number} not found for group {group_id}")
-
-        # 3. Check if it's the latest level
-        latest_level_stmt = (
-            select(GroupLevel.level_number)
-            .where(GroupLevel.group_id == group_id)
-            .order_by(GroupLevel.level_number.desc())
-        )
-        latest_level_number = session.exec(latest_level_stmt).first()
-        if latest_level_number != level_number:
-            raise BusinessRuleError(f"Can only delete the latest level {latest_level_number} for group {group_id}")
-
-        # 4. Check if it is the only level
-        if level_number == 1:
-            raise BusinessRuleError("Cannot delete the first/only level of a group")
-
-        # 5. Refuse while money sits on the level (#286, same policy as cancel #280)
-        if repo.level_has_live_payments(session, group_id, level_number):
-            raise BusinessRuleError(
-                f"Cannot delete level {level_number}: it has payments. Refund them first."
-            )
-
-        # 6. Execute Cascades in correct order:
-
-        # Phase A: Get enrollment IDs to delete/revert
-        new_enrollments_stmt = (
-            select(Enrollment)
-            .where(Enrollment.group_id == group_id)
-            .where(Enrollment.level_number == level_number)
-        )
-        new_enrollments = list(session.exec(new_enrollments_stmt).all())
-        new_enrollment_ids = [e.id for e in new_enrollments]
-
-        # Delete enrollment level history
-        if new_enrollment_ids:
-            del_elh_stmt = delete(EnrollmentLevelHistory).where(EnrollmentLevelHistory.enrollment_id.in_(new_enrollment_ids))
-            session.exec(del_elh_stmt)
-
-        # Delete student activity log entries matching 'level_started' reference to these enrollments
-        if new_enrollment_ids:
-            del_act_stmt = delete(StudentActivityLog).where(
-                StudentActivityLog.activity_subtype == "level_started",
-                StudentActivityLog.reference_type == "enrollment",
-                StudentActivityLog.reference_id.in_(new_enrollment_ids)
-            )
-            session.exec(del_act_stmt)
-
-        # Delete attendance records for sessions at this level
-        # (ON DELETE RESTRICT on attendance.session_id blocks session deletion)
-        attendance_stmt = (
-            delete(Attendance)
-            .where(Attendance.session_id.in_(
-                select(CourseSession.id).where(CourseSession.group_level_id == level.id)
-            ))
-        )
-        session.exec(attendance_stmt)
-
-        # Delete the new enrollments
-        if new_enrollment_ids:
-            del_enr_stmt = delete(Enrollment).where(Enrollment.id.in_(new_enrollment_ids))
-            session.exec(del_enr_stmt)
-
-        # Reactivate old enrollments at the previous level
-        prev_level_number = level_number - 1
-        reactivate_stmt = (
-            select(Enrollment)
-            .where(Enrollment.group_id == group_id)
-            .where(Enrollment.level_number == prev_level_number)
-            .where(Enrollment.status == "completed")
-        )
-        old_enrollments = list(session.exec(reactivate_stmt).all())
-        for old_enr in old_enrollments:
-            old_enr.status = "active"
-            old_enr.updated_at = utc_now()
-            session.add(old_enr)
-
-        # Delete sessions linked to this group_level_id
-        sessions_stmt = (
-            select(CourseSession)
-            .where(CourseSession.group_level_id == level.id)
-        )
-        level_sessions = list(session.exec(sessions_stmt).all())
-        sessions_deleted_count = len(level_sessions)
-        for s in level_sessions:
-            session.delete(s)
-
-        # Delete latest group course history entry if course was changed during this level progression
-        history_stmt = (
-            select(GroupCourseHistory)
-            .where(GroupCourseHistory.group_id == group_id)
-            .order_by(GroupCourseHistory.assigned_at.desc())
-        )
-        latest_history = session.exec(history_stmt).first()
-        if latest_history:
-            session.delete(latest_history)
-
-        # Revert group's level_number, and optionally course_id, back to the previous level's configuration
-        prev_level = repo.get_group_level_by_number(session, group_id, prev_level_number)
-        if prev_level:
-            group.course_id = prev_level.course_id
-            if prev_level.status == "completed":
-                prev_level.status = "active"
-                prev_level.effective_to = None
-                session.add(prev_level)
-            
-        group.level_number = prev_level_number
-        session.add(group)
-
-        # Hard delete the level itself
-        session.delete(level)
-
-        self._uow.commit()
-
-        return DeleteLevelResult(
-            level_number_deleted=level_number,
-            reverted_to_level=prev_level_number,
-            sessions_deleted=sessions_deleted_count,
-            enrollments_deleted=len(new_enrollment_ids),
-            enrollments_reactivated=len(old_enrollments),
-            group_level_number_after=prev_level_number,
         )

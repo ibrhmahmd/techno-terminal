@@ -763,26 +763,3 @@ class TestGroupDetailsEndpoints:
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
-
-    def test_delete_level_not_found(self, client, mock_admin_headers, override_auth):
-        response = client.delete(
-            "/api/v1/academics/groups/99999/levels/1",
-            headers=mock_admin_headers,
-        )
-        assert response.status_code == 404
-        data = response.json()
-        assert data["success"] is False
-
-    def test_delete_level_with_sessions(self, client, mock_admin_headers, override_auth, db_session):
-        course, group, level, sessions = self._create_bundle(db_session)
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/{level.level_number}",
-            headers=mock_admin_headers,
-        )
-        assert response.status_code == 409
-        data = response.json()
-        assert data["success"] is False
-
-    def test_delete_level_unauthorized(self, client):
-        response = client.delete("/api/v1/academics/groups/1/levels/1")
-        assert response.status_code == 401

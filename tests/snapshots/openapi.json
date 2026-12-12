@@ -1178,38 +1178,6 @@
         "title": "ApiResponse[DashboardDailyOverviewDTO]",
         "type": "object"
       },
-      "ApiResponse_DeleteLevelResult_": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeleteLevelResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "success": {
-            "default": true,
-            "title": "Success",
-            "type": "boolean"
-          }
-        },
-        "title": "ApiResponse[DeleteLevelResult]",
-        "type": "object"
-      },
       "ApiResponse_Dict_str__bool__": {
         "properties": {
           "data": {
@@ -6610,45 +6578,6 @@
           "notes"
         ],
         "title": "DeadGroupEnrollmentRowDTO",
-        "type": "object"
-      },
-      "DeleteLevelResult": {
-        "description": "Result of undoing/deleting a level.",
-        "properties": {
-          "enrollments_deleted": {
-            "title": "Enrollments Deleted",
-            "type": "integer"
-          },
-          "enrollments_reactivated": {
-            "title": "Enrollments Reactivated",
-            "type": "integer"
-          },
-          "group_level_number_after": {
-            "title": "Group Level Number After",
-            "type": "integer"
-          },
-          "level_number_deleted": {
-            "title": "Level Number Deleted",
-            "type": "integer"
-          },
-          "reverted_to_level": {
-            "title": "Reverted To Level",
-            "type": "integer"
-          },
-          "sessions_deleted": {
-            "title": "Sessions Deleted",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "level_number_deleted",
-          "reverted_to_level",
-          "sessions_deleted",
-          "enrollments_deleted",
-          "enrollments_reactivated",
-          "group_level_number_after"
-        ],
-        "title": "DeleteLevelResult",
         "type": "object"
       },
       "DuplicateEnrollmentRowDTO": {
@@ -19894,74 +19823,6 @@
       }
     },
     "/api/v1/academics/groups/{group_id}/levels/{level_number}": {
-      "delete": {
-        "description": "Hard delete a level (undo progression) if it has no payments or attendance.\n\nReturns the deleted level info and counts of cascade-deleted items.\n\n**Error cases:**\n- 404: Level not found\n- 409: Level has payments or attendance records",
-        "operationId": "delete_level_api_v1_academics_groups__group_id__levels__level_number__delete",
-        "parameters": [
-          {
-            "description": "Group ID",
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "description": "Group ID",
-              "minimum": 1,
-              "title": "Group Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Level number",
-            "in": "path",
-            "name": "level_number",
-            "required": true,
-            "schema": {
-              "description": "Level number",
-              "minimum": 1,
-              "title": "Level Number",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_DeleteLevelResult_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Level not found"
-          },
-          "409": {
-            "description": "Level has sessions or enrollments - cannot delete"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Delete a level (hard delete with cascade)",
-        "tags": [
-          "Academics \u2014 Group Details",
-          "Academics \u2014 Group Details"
-        ]
-      },
       "get": {
         "description": "Returns detailed level information including course and instructor names.",
         "operationId": "get_group_level_api_v1_academics_groups__group_id__levels__level_number__get",

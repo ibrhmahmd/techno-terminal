@@ -162,7 +162,7 @@ class GroupLevelService:
                     prev_active.status = "active"
                     prev_active.effective_to = None
                     session.add(prev_active)
-                    # Same ADR-0004 debt as delete_level (#80/#222): academics writes enrollments.
+                    # ADR-0004 debt (#80): academics writes enrollments.
                     # Only students the progression moved up (they have a row on the cancelled level).
                     # Their cancelled-level row is dropped first: there is no 'cancelled' status and
                     # idx_enrollments_active_unique allows one active row per (student, group).

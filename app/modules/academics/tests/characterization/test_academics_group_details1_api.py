@@ -1,21 +1,19 @@
 """Characterization tests for the Academics Group Details HTTP API (ticket #18, Part 2 of 3).
 
-Pins the exact status codes, response envelopes and field shapes of 3 endpoints
+Pins the exact status codes, response envelopes and field shapes of 2 endpoints
 served by ``app/modules/academics/api/group_details_router.py`` BEFORE the Academics
 HTTP layer moves into ``app/modules/academics/api/``:
 
-    DELETE /academics/groups/{group_id}/levels/{level_number}
     GET    /academics/groups/{group_id}/levels/detailed
     GET    /academics/groups/{group_id}/attendance
 
 Buckets
 -------
-* All three services open their own ``get_session()``; rows created via the
+* Both services open their own ``get_session()``; rows created via the
   rollback-only ``uow`` fixture are invisible to them. Tests therefore seed data
   through the committed ``db_session`` fixture with uuid-tagged values.
-* ``delete_level`` really COMMITS (and hard-deletes the level row); each test
-  creates its own course/group/levels so reruns do not collide and shared rows
-  are untouched.
+* Each test creates its own course/group/levels so reruns do not collide.
+  (The DELETE level route was removed in #57: cancel-level is the only way to undo a level.)
 * No Supabase/Gmail dependencies — academics endpoints do not need them.
 
 Run
@@ -119,139 +117,6 @@ def _make_session(
 
 
 # ── DELETE /api/v1/academics/groups/{group_id}/levels/{level_number} ───────────
-
-
-def test_delete_level_happy_path(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE the latest level (2) of a 2-level group returns the cascade counts."""
-    course = _make_course(db_session)
-    group = _make_group(db_session, course.id, level_number=2)
-    _make_group_level(db_session, group.id, course.id, level_number=1, status="active")
-    level2 = _make_group_level(db_session, group.id, course.id, level_number=2, status="active")
-    _make_session(db_session, group.id, level_number=2, session_number=1, group_level_id=level2.id)
-
-    r = client_with_uow.delete(
-        f"/api/v1/academics/groups/{group.id}/levels/2",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 200
-    body = r.json()
-    assert set(body) == {"success", "data", "message"}
-    assert body["success"] is True
-    assert body["message"] == "Level 2 deleted successfully."
-    data = body["data"]
-    assert set(data) == {
-        "level_number_deleted",
-        "reverted_to_level",
-        "sessions_deleted",
-        "enrollments_deleted",
-        "enrollments_reactivated",
-        "group_level_number_after",
-    }
-    assert data["level_number_deleted"] == 2
-    assert data["reverted_to_level"] == 1
-    assert data["sessions_deleted"] == 1
-    assert data["enrollments_deleted"] == 0
-    assert data["enrollments_reactivated"] == 0
-    assert data["group_level_number_after"] == 1
-
-
-def test_delete_level_unknown_group_is_404(client_with_uow, override_auth, mock_admin_headers):
-    """DELETE a level on a nonexistent group returns 404."""
-    r = client_with_uow.delete(
-        "/api/v1/academics/groups/999999999/levels/2",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 404
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "NotFoundError"
-    assert body["message"] == "Group 999999999 not found"
-
-
-def test_delete_level_unknown_level_is_404(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE a level number that does not exist for an existing group returns 404."""
-    course = _make_course(db_session)
-    group = _make_group(db_session, course.id)
-    _make_group_level(db_session, group.id, course.id, level_number=1)
-
-    r = client_with_uow.delete(
-        f"/api/v1/academics/groups/{group.id}/levels/9",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 404
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "NotFoundError"
-    assert body["message"] == f"Level 9 not found for group {group.id}"
-
-
-def test_delete_level_only_level_is_409(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE level 1 of a single-level group returns 409 (cannot delete first/only)."""
-    course = _make_course(db_session)
-    group = _make_group(db_session, course.id, level_number=1)
-    _make_group_level(db_session, group.id, course.id, level_number=1)
-
-    r = client_with_uow.delete(
-        f"/api/v1/academics/groups/{group.id}/levels/1",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 409
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "BusinessRuleError"
-    assert body["message"] == "Cannot delete the first/only level of a group"
-
-
-def test_delete_level_not_latest_is_409(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE a non-latest level of a multi-level group returns 409.
-
-    Pinned quirk: deleting level 1 of a group whose latest level is 2 is rejected as
-    "not the latest level" (the "first level" rule is never reached).
-    """
-    course = _make_course(db_session)
-    group = _make_group(db_session, course.id, level_number=2)
-    _make_group_level(db_session, group.id, course.id, level_number=1)
-    _make_group_level(db_session, group.id, course.id, level_number=2)
-
-    r = client_with_uow.delete(
-        f"/api/v1/academics/groups/{group.id}/levels/1",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 409
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "BusinessRuleError"
-    assert body["message"] == f"Can only delete the latest level 2 for group {group.id}"
-
-
-def test_delete_level_invalid_number_is_422(client_with_uow, override_auth, mock_admin_headers, db_session):
-    """DELETE with level_number < 1 fails path validation with 422."""
-    course = _make_course(db_session)
-    group = _make_group(db_session, course.id)
-
-    r = client_with_uow.delete(
-        f"/api/v1/academics/groups/{group.id}/levels/0",
-        headers=mock_admin_headers,
-    )
-
-    assert r.status_code == 422
-    body = r.json()
-    assert body["success"] is False
-    assert body["error"] == "ValidationError"
-
-
-def test_delete_level_requires_admin(client):
-    """DELETE a level without auth returns 401."""
-    r = client.delete("/api/v1/academics/groups/1/levels/2")
-
-    assert r.status_code == 401
-    body = r.json()
-    assert body["success"] is False
 
 
 # ── GET /api/v1/academics/groups/{group_id}/levels/detailed ────────────────────

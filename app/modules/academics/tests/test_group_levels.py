@@ -1,114 +1,11 @@
-import pytest
 from app.modules.academics.models import GroupLevel, Group, Course
 from app.modules.enrollments.models.enrollment_models import Enrollment
 from app.modules.enrollments.models import EnrollmentLevelHistory
-from app.modules.academics.models.session_models import CourseSession
 from app.testing.db_helpers import create_test_course, create_test_group, create_test_employee
-from datetime import date
 
 
 class TestGroupLevelsFeature:
     """Tests for Group Level Delete (Undo) and Edit endpoints."""
-
-    def test_delete_latest_level_clean_success(self, client, mock_admin_headers, override_auth, db_session):
-        """T008, T009, T011: Delete the latest level when no payments or attendance exist."""
-        course = create_test_course(db_session)
-        instructor = create_test_employee(db_session)
-        group = create_test_group(db_session, course_id=course.id, instructor_id=instructor.id, level_number=2)
-
-        # Create level 1 (completed)
-        level1 = GroupLevel(group_id=group.id, level_number=1, course_id=course.id, instructor_id=instructor.id, status="completed")
-        # Create level 2 (active - latest)
-        level2 = GroupLevel(group_id=group.id, level_number=2, course_id=course.id, instructor_id=instructor.id, status="active")
-        db_session.add(level1)
-        db_session.add(level2)
-        db_session.commit()
-
-        level2_id = level2.id
-        level1_id = level1.id
-
-        # Delete level 2
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/2",
-            headers=mock_admin_headers
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert data["data"]["level_number_deleted"] == 2
-        assert data["data"]["reverted_to_level"] == 1
-        assert data["data"]["group_level_number_after"] == 1
-
-        # Assert level 2 is gone from DB
-        db_session.expire_all()
-        assert db_session.get(GroupLevel, level2_id) is None
-        # Assert group level_number rolled back
-        assert db_session.get(Group, group.id).level_number == 1
-        # Assert level 1 status was reverted to active
-        assert db_session.get(GroupLevel, level1_id).status == "active"
-
-    def test_delete_level_not_latest_blocked(self, client, mock_admin_headers, override_auth, db_session):
-        """Test deleting a level that is not the latest is blocked."""
-        course = create_test_course(db_session)
-        group = create_test_group(db_session, course_id=course.id, level_number=2)
-
-        level1 = GroupLevel(group_id=group.id, level_number=1, course_id=course.id, status="completed")
-        level2 = GroupLevel(group_id=group.id, level_number=2, course_id=course.id, status="active")
-        db_session.add(level1)
-        db_session.add(level2)
-        db_session.commit()
-
-        # Try to delete level 1 (latest is 2)
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/1",
-            headers=mock_admin_headers
-        )
-        assert response.status_code == 409
-        assert "can only delete the latest level" in response.json()["message"].lower()
-
-    def test_delete_level_one_blocked(self, client, mock_admin_headers, override_auth, db_session):
-        """Test deleting Level 1 is blocked if it's the only level."""
-        course = create_test_course(db_session)
-        group = create_test_group(db_session, course_id=course.id, level_number=1)
-        level1 = GroupLevel(group_id=group.id, level_number=1, course_id=course.id, status="active")
-        db_session.add(level1)
-        db_session.commit()
-
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/1",
-            headers=mock_admin_headers
-        )
-        assert response.status_code == 409
-        assert "cannot delete the first/only level" in response.json()["message"].lower()
-
-    @pytest.mark.xfail(strict=True, reason="#57 delete_level is not blocked by attendance; it deletes them and returns 200")
-    def test_delete_level_blocked_by_attendance(self, client, mock_admin_headers, override_auth, db_session):
-        """Test deleting is blocked when attendance records exist."""
-        from app.modules.attendance.models.attendance_models import Attendance
-        course = create_test_course(db_session)
-        group = create_test_group(db_session, course_id=course.id, level_number=2)
-        level1 = GroupLevel(group_id=group.id, level_number=1, course_id=course.id, status="completed")
-        level2 = GroupLevel(group_id=group.id, level_number=2, course_id=course.id, status="active")
-        db_session.add(level1)
-        db_session.add(level2)
-        db_session.commit()
-
-        # Create session and attendance
-        session = CourseSession(group_id=group.id, group_level_id=level2.id, level_number=2, session_number=1, session_date=date.today())
-        db_session.add(session)
-        db_session.commit()
-
-        attendance = Attendance(student_id=1, session_id=session.id, enrollment_id=1, status="present")
-        db_session.add(attendance)
-        db_session.commit()
-
-        response = client.delete(
-            f"/api/v1/academics/groups/{group.id}/levels/2",
-            headers=mock_admin_headers
-        )
-        assert response.status_code == 409
-        assert "attendance records" in response.json()["message"].lower()
 
     def test_edit_level_success(self, client, mock_admin_headers, override_auth, db_session):
         """T012, T013, T014: Edit level details successfully."""
