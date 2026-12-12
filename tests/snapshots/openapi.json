@@ -12963,6 +12963,17 @@
             "title": "Is Substitute",
             "type": "boolean"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "session_id": {
             "title": "Session Id",
             "type": "integer"
