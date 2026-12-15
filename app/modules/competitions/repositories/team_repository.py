@@ -11,7 +11,9 @@ from sqlalchemy import func, update
 from sqlmodel import Session, select
 from app.shared.datetime_utils import utc_now
 from app.modules.competitions.models.competition_models import Competition
+from app.modules.academics.models.group_models import Group
 from app.modules.crm.models.student_models import Student
+from app.modules.hr.models import Employee
 from app.modules.finance.models.payment import Payment
 from app.modules.competitions.models.team_models import (
     Team,
@@ -185,6 +187,13 @@ class TeamRepository:
         )
         return self._session.execute(stmt).scalars().first()
 
+
+    def coach_exists(self, coach_id: int) -> bool:
+        stmt = select(Employee.id).where(Employee.id == coach_id, Employee.deleted_at.is_(None))
+        return self._session.exec(stmt).first() is not None
+
+    def group_exists(self, group_id: int) -> bool:
+        return self._session.get(Group, group_id) is not None
 
     def has_payment_history(self, team_member_id: int) -> bool:
         """True when any payment or refund row references the member (FK, #260)."""

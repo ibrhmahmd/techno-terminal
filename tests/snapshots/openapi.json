@@ -641,6 +641,7 @@
           "amount_due": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -8354,6 +8355,7 @@
           },
           "fee_per_student": {
             "default": 0.0,
+            "minimum": 0.0,
             "title": "Fee Per Student",
             "type": "number"
           },
@@ -16146,6 +16148,7 @@
             "anyOf": [
               {
                 "additionalProperties": {
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 "type": "object"

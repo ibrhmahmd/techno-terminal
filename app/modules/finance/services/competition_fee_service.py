@@ -53,7 +53,7 @@ class CompetitionFeeService:
         if not team:
             raise NotFoundError(f"Team {cmd.team_id} not found.")
 
-        member = self._repo.get_team_member(cmd.team_id, cmd.student_id)
+        member = self._repo.get_team_member_for_update(cmd.team_id, cmd.student_id)
         if not member:
             raise NotFoundError(f"Student {cmd.student_id} is not a member of team {cmd.team_id}.")
 
@@ -197,7 +197,7 @@ class CompetitionFeeService:
         current_user_id: Optional[int] = None,
     ) -> RefundResultDTO:
         """Refund a competition payment; receipt, refund and fee adjustment in one transaction."""
-        member = self._repo.get_team_member(team_id, student_id)
+        member = self._repo.get_team_member_for_update(team_id, student_id)
         if not member:
             raise NotFoundError("Team member not found.")
         team_member_id = member.id

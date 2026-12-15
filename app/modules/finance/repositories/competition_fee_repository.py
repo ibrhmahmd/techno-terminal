@@ -20,6 +20,16 @@ class CompetitionFeeRepository:
         )
         return self._session.exec(stmt).first()
 
+    def get_team_member_for_update(self, team_id: int, student_id: int) -> Optional[TeamMember]:
+        """Row-locked read; refreshes an already-loaded instance with the locked values."""
+        stmt = (
+            select(TeamMember)
+            .where(TeamMember.team_id == team_id, TeamMember.student_id == student_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.exec(stmt).first()
+
     def get_competition(self, competition_id: int) -> Optional[Competition]:
         return self._session.get(Competition, competition_id)
 

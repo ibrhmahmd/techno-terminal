@@ -7,6 +7,7 @@ from app.modules.crm import LogCompetitionRegistrationDTO, StudentActivityServic
 from app.modules.competitions.ports import CompetitionNotifier
 from app.modules.competitions.repositories.competition_repository import CompetitionRepository
 from app.modules.competitions.repositories.team_repository import TeamRepository
+from app.shared.exceptions import NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,13 @@ class TeamServiceBase:
         self._notifier = notifier
         self._teams = TeamRepository(uow.session)
         self._comps = CompetitionRepository(uow.session)
+
+    def _require_coach_and_group(self, coach_id: Optional[int], group_id: Optional[int]) -> None:
+        """404 instead of a foreign-key 500 for an unknown coach or group."""
+        if coach_id is not None and not self._teams.coach_exists(coach_id):
+            raise NotFoundError(f"Coach {coach_id} not found.")
+        if group_id is not None and not self._teams.group_exists(group_id):
+            raise NotFoundError(f"Group {group_id} not found.")
 
     def _notify(self, method: str, **kwargs) -> None:
         """Call the notifier after commit; failures are logged, never raised."""

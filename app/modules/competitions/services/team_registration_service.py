@@ -37,6 +37,8 @@ class TeamRegistrationService(TeamServiceBase):
         if not comp:
             raise NotFoundError(f"Competition {cmd.competition_id} not found.")
 
+        self._require_coach_and_group(cmd.coach_id, cmd.group_id)
+
         # Resolve student IDs: group pre-fill + manual list
         student_ids = self._resolve_student_ids(db, cmd)
 

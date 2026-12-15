@@ -1,7 +1,8 @@
 from app.db.uow import UnitOfWork
+from app.shared.datetime_utils import utc_now
 from app.modules.competitions.repositories.competition_repository import CompetitionRepository
 from app.modules.competitions.repositories.team_repository import TeamRepository
-from app.shared.exceptions import BusinessRuleError, NotFoundError
+from app.shared.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.modules.competitions.schemas.competition_schemas import (
     CreateCompetitionInput,
     CompetitionDTO,
@@ -24,17 +25,25 @@ class CompetitionService:
 
     def create_competition(self, cmd: CreateCompetitionInput) -> CompetitionDTO:
         db = self._uow.session
+        edition_year = cmd.competition_date.year if cmd.competition_date else utc_now().year
+        self._require_unique(cmd.name, edition_year)
         comp = self._comps.create_competition(name=cmd.name,
             edition=cmd.edition,
             competition_date=cmd.competition_date,
             location=cmd.location,
             notes=cmd.notes,
             fee_per_student=cmd.fee_per_student,
-            edition_year=cmd.competition_date.year if cmd.competition_date else None
+            edition_year=edition_year,
         )
         self._uow.commit()
         db.refresh(comp)
         return CompetitionDTO.model_validate(comp)
+
+    def _require_unique(self, name: str, edition_year: int, exclude_id: int | None = None) -> None:
+        if self._comps.name_year_taken(name, edition_year, exclude_id):
+            raise ConflictError(
+                f"A competition named '{name}' already exists for edition year {edition_year}."
+            )
 
     def list_competitions(self) -> list[CompetitionDTO]:
         comps = self._comps.list_competitions()
@@ -47,6 +56,13 @@ class CompetitionService:
 
     def update_competition(self, competition_id: int, **kwargs) -> CompetitionDTO | None:
         db = self._uow.session
+        existing = self._comps.get_competition(competition_id)
+        if existing:
+            self._require_unique(
+                kwargs.get("name", existing.name),
+                kwargs.get("edition_year", existing.edition_year),
+                exclude_id=competition_id,
+            )
         comp = self._comps.update_competition(competition_id, **kwargs)
         if comp:
             self._uow.commit()
