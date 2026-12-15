@@ -415,6 +415,7 @@ SELECT
     COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'),   0) AS total_refunded,
     COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'charge'),   0) AS total_charged,
     COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+      + COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'charge'), 0)
       - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
                                                                                AS net_revenue
 FROM payments p
@@ -424,7 +425,7 @@ GROUP BY date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')
 ORDER BY month;
 
 COMMENT ON VIEW v_finance_monthly_revenue IS
-'Monthly revenue summary. gross_collected = all payment-type rows; net_revenue = payments minus refunds. Use for trend analysis and reporting.';
+'Monthly revenue summary. gross_collected = payment-type rows only; net_revenue = payments plus charges minus refunds. Use for trend analysis and reporting.';
 
 
 -- -----------------------------------------------------------------------------
@@ -439,15 +440,15 @@ SELECT
     SUM(e.amount_due)                                                          AS total_billed,
     COALESCE(SUM(e.discount_applied), 0)                                       AS total_discounts,
     SUM(e.amount_due) - COALESCE(SUM(e.discount_applied), 0)                  AS net_billed,
-    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
       - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
                                                                                AS net_collected,
     (SUM(e.amount_due) - COALESCE(SUM(e.discount_applied), 0))
-      - (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+      - (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
          - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0))
                                                                                AS outstanding,
     ROUND(
-        (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+        (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
          - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0))
         / NULLIF(SUM(e.amount_due) - COALESCE(SUM(e.discount_applied), 0), 0) * 100, 1
     )                                                                          AS collection_rate_pct
@@ -556,7 +557,7 @@ SELECT
     date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date                                       AS month,
     r.payment_method,
     COUNT(DISTINCT r.id)                                                        AS receipt_count,
-    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'), 0)   AS amount_collected
+    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)   AS amount_collected
 FROM payments p
 JOIN receipts r ON r.id = p.receipt_id
 WHERE p.deleted_at IS NULL
@@ -676,7 +677,7 @@ WITH months AS (
 monthly_revenue AS (
     SELECT
         date_trunc('month', r.paid_at AT TIME ZONE 'Africa/Cairo')::date                                   AS month,
-        COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+        COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
           - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
                                                                                AS net_revenue
     FROM payments p
@@ -836,11 +837,11 @@ SELECT
     SUM(e.amount_due)                                                          AS gross_billed,
     COALESCE(SUM(e.discount_applied), 0)                                       AS discounts_given,
     SUM(e.amount_due) - COALESCE(SUM(e.discount_applied), 0)                  AS net_billed,
-    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
       - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
                                                                                AS net_collected,
     (SUM(e.amount_due) - COALESCE(SUM(e.discount_applied), 0))
-      - (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'),  0)
+      - (COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')),  0)
          - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0))
                                                                                AS outstanding
 FROM groups g
@@ -898,7 +899,7 @@ CREATE OR REPLACE VIEW v_finance_summary WITH (security_invoker = on) AS
 SELECT
     -- Revenue KPIs (current month)
     (
-        SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'), 0)
+        SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
         FROM payments p JOIN receipts r ON r.id = p.receipt_id
         WHERE p.deleted_at IS NULL
@@ -907,7 +908,7 @@ SELECT
 
     -- Revenue KPIs (all time)
     (
-        SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'payment'), 0)
+        SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0)
         FROM payments p
         WHERE p.deleted_at IS NULL
@@ -1151,14 +1152,14 @@ SELECT
     to_char(date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM')                AS month,
     date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo')::date                              AS month_date,
     count(*) FILTER (WHERE transaction_type = 'payment')               AS num_payments,
-    coalesce(sum(amount) FILTER (WHERE transaction_type = 'payment'), 0) AS revenue
+    coalesce(sum(amount) FILTER (WHERE transaction_type IN ('payment','charge')), 0) AS revenue
 FROM payments
 WHERE deleted_at IS NULL
 GROUP BY 1, 2
 ORDER BY 2;
 
 COMMENT ON VIEW v_bi_monthly_revenue IS
-'§3.1 — Monthly revenue from payment-type transactions only (excludes refunds). The source report additionally removes same-minute duplicates and 1 EGP test entries — encode that as a WHERE filter here if the cleanup becomes systematic.';
+'§3.1 — Monthly revenue from payment and charge transactions (excludes refunds; num_payments counts payment rows only). The source report additionally removes same-minute duplicates and 1 EGP test entries — encode that as a WHERE filter here if the cleanup becomes systematic.';
 
 
 -- §3.2 Total billed vs. collected summary (single row)
@@ -1171,12 +1172,12 @@ SELECT
     count(DISTINCT e.student_id)                         AS unique_students,
     coalesce(
         (SELECT sum(p.amount) FROM payments p
-         WHERE p.transaction_type = 'payment' AND p.deleted_at IS NULL), 0
+         WHERE p.transaction_type IN ('payment','charge') AND p.deleted_at IS NULL), 0
     )                                                    AS total_collected,
     round(
         coalesce(
             (SELECT sum(p.amount) FROM payments p
-             WHERE p.transaction_type = 'payment' AND p.deleted_at IS NULL), 0
+             WHERE p.transaction_type IN ('payment','charge') AND p.deleted_at IS NULL), 0
         )
         / NULLIF(coalesce(sum(e.amount_due - e.discount_applied), 0), 0) * 100, 1
     )                                                    AS collection_rate_pct
@@ -1199,7 +1200,14 @@ WITH enr AS (
             WHERE p.enrollment_id = e.id
               AND p.deleted_at IS NULL
               AND p.transaction_type = 'payment'
-        ), 0)                             AS paid
+        ), 0)                             AS paid,
+        coalesce((
+            SELECT sum(p.amount)
+            FROM payments p
+            WHERE p.enrollment_id = e.id
+              AND p.deleted_at IS NULL
+              AND p.transaction_type IN ('payment','charge')
+        ), 0)                             AS collected
     FROM enrollments e
 )
 SELECT
@@ -1211,7 +1219,7 @@ SELECT
     END                               AS payment_state,
     count(*)                          AS enrollments,
     coalesce(sum(amount_due - discount_applied), 0) AS billed,
-    coalesce(sum(paid), 0)            AS collected,
+    coalesce(sum(collected), 0)       AS collected,
     round(
         100.0 * count(*) / NULLIF(sum(count(*)) OVER (), 0), 1
     )                                 AS pct_of_enrollments
@@ -1235,7 +1243,7 @@ SELECT
     )                                              AS pct_of_total
 FROM receipts r
 JOIN payments p ON p.receipt_id = r.id AND p.deleted_at IS NULL
-WHERE p.transaction_type = 'payment'
+WHERE p.transaction_type IN ('payment','charge')
 GROUP BY r.payment_method
 ORDER BY total_collected DESC;
 
@@ -1246,12 +1254,12 @@ COMMENT ON VIEW v_bi_payment_method_mix IS
 -- §3.5 Average revenue per paying student
 CREATE OR REPLACE VIEW v_bi_avg_revenue_per_student WITH (security_invoker = on) AS
 SELECT
-    count(DISTINCT student_id)                                                 AS paying_students,
+    count(DISTINCT student_id)       AS paying_students,
     coalesce(sum(amount), 0)                                                   AS total_revenue,
     round(coalesce(sum(amount), 0)::numeric / NULLIF(count(DISTINCT student_id), 0), 0)
                                                                                AS avg_revenue_per_student
 FROM payments
-WHERE transaction_type = 'payment'
+WHERE transaction_type IN ('payment','charge')
   AND deleted_at IS NULL;
 
 COMMENT ON VIEW v_bi_avg_revenue_per_student IS
@@ -1271,11 +1279,11 @@ SELECT
     c.price_per_level,
     count(DISTINCT g.id)                                                        AS groups,
     count(DISTINCT e.student_id)                                                AS students,
-    coalesce(sum(p.amount) FILTER (WHERE p.transaction_type = 'payment'
+    coalesce(sum(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')
                                      AND p.deleted_at IS NULL), 0)             AS revenue,
     coalesce(sum(e.amount_due), 0)                                              AS total_billed,
     round(
-        coalesce(sum(p.amount) FILTER (WHERE p.transaction_type = 'payment'
+        coalesce(sum(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')
                                         AND p.deleted_at IS NULL), 0)
         / NULLIF(coalesce(sum(e.amount_due - coalesce(e.discount_applied,0)), 0), 0) * 100, 1
     )                                                                           AS collection_rate_pct
@@ -1480,14 +1488,14 @@ SELECT
 
     -- Revenue this month
     (SELECT coalesce(sum(amount), 0) FROM payments
-     WHERE transaction_type = 'payment'
+     WHERE transaction_type IN ('payment','charge')
        AND deleted_at IS NULL
        AND date_trunc('month', created_at AT TIME ZONE 'Africa/Cairo') = date_trunc('month', (now() AT TIME ZONE 'Africa/Cairo')))
                                                 AS revenue_this_month,
 
     -- Revenue all time
     (SELECT coalesce(sum(amount), 0) FROM payments
-     WHERE transaction_type = 'payment' AND deleted_at IS NULL)
+     WHERE transaction_type IN ('payment','charge') AND deleted_at IS NULL)
                                                 AS revenue_all_time,
 
     -- Collection rate
