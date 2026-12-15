@@ -12,6 +12,21 @@ from .financial_schemas import (
     RevenueMetricsDTO,
     RevenueForecastDTO,
 )
+from .finance_views_schemas import (
+    FinanceSummaryDTO,
+    FinanceOutstandingBalancesDTO,
+    FinanceMonthlyRevenueDTO,
+    FinanceRevenueByCourseDTO,
+    FinanceCollectionRateByGroupDTO,
+    FinancePaymentMethodBreakdownDTO,
+    FinanceContractInstructorCostsDTO,
+    FinancePartTimeGroupAllocationDTO,
+    FinanceTotalPayrollVsRevenueDTO,
+    FinanceDiscountImpactDTO,
+    FinanceHighRiskBalancesDTO,
+    FinanceGroupRevenueSummaryDTO,
+    FinanceWaitingListRevenuePotentialDTO,
+)
 from .academic_schemas import (
     TodaySessionDTO,
     UnpaidAttendeeDTO,
@@ -48,6 +63,20 @@ from .dashboard_schemas import (
 )
 
 __all__ = [
+    # Finance views
+    "FinanceSummaryDTO",
+    "FinanceOutstandingBalancesDTO",
+    "FinanceMonthlyRevenueDTO",
+    "FinanceRevenueByCourseDTO",
+    "FinanceCollectionRateByGroupDTO",
+    "FinancePaymentMethodBreakdownDTO",
+    "FinanceContractInstructorCostsDTO",
+    "FinancePartTimeGroupAllocationDTO",
+    "FinanceTotalPayrollVsRevenueDTO",
+    "FinanceDiscountImpactDTO",
+    "FinanceHighRiskBalancesDTO",
+    "FinanceGroupRevenueSummaryDTO",
+    "FinanceWaitingListRevenuePotentialDTO",
     # Financial
     "RevenueByDateDTO",
     "RevenueByMethodDTO",
