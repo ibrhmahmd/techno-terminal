@@ -9,7 +9,7 @@ from sqlalchemy import Date, cast, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select, func
 
-from app.modules.notifications.schemas.report_dto import (
+from app.modules.analytics.schemas.report_schemas import (
     DailyReportAggregateDTO,
     InstructorSummaryItem,
     PaymentDetailItem,
@@ -861,44 +861,3 @@ class ReportsRepository:
             logger.warning(f"Could not fetch monthly aggregates: {e}")
 
         return dto
-
-    # ── Recipient resolution / settings reads used by notification services ──
-
-    def get_enabled_additional_recipients(self, notification_type: str) -> list[tuple[int, str]]:
-        """(id, email) of active additional recipients subscribed to a notification type
-        whose admin has that type enabled."""
-        result = self._session.execute(
-            text("""
-                SELECT nar.id, nar.email
-                FROM notification_additional_recipients nar
-                JOIN admin_notification_settings ans
-                    ON ans.admin_id = nar.admin_id
-                    AND ans.notification_type = :notification_type
-                    AND ans.is_enabled = true
-                WHERE nar.is_active = true
-                AND (nar.notification_types IS NULL OR :notification_type = ANY(nar.notification_types))
-            """),
-            {"notification_type": notification_type},
-        ).all()
-        return [(row[0], row[1]) for row in result]
-
-    def is_notification_type_disabled(self, notification_type: str) -> bool:
-        """True when an admin has an explicit setting row disabling this type."""
-        check = self._session.execute(
-            text("SELECT 1 FROM admin_notification_settings WHERE notification_type = :t AND is_enabled = false"),
-            {"t": notification_type},
-        ).first()
-        return check is not None
-
-    def get_student_remaining_debt(self, student_id: int) -> float:
-        """Positive debt on active enrollments: sum of v_enrollment_balance.amount_remaining."""
-        result = self._session.execute(
-            text("""
-                SELECT COALESCE(SUM(vb.amount_remaining), 0)
-                FROM v_enrollment_balance vb
-                JOIN enrollments e ON e.id = vb.enrollment_id
-                WHERE vb.student_id = :sid AND e.status = 'active'
-            """),
-            {"sid": student_id},
-        ).first()
-        return float(result[0] or 0) if result else 0.0

@@ -83,6 +83,8 @@ from app.modules.analytics.api import (
     competition_router,
     bi_router,
     dashboard_router,
+    reports_router as business_reports_router,
+    internal_reports_router as internal_business_reports_router,
 )
 from app.modules.finance.api import e2e_purge_router, receipt_router, finance_router, reporting_router, student_payments_router, competition_fees_router
 from app.modules.auth.api import admin_auth_router
@@ -184,6 +186,11 @@ def create_app() -> FastAPI:
     app.include_router(bi_router, prefix="/api/v1", tags=["Analytics — BI"])
     app.include_router(
         dashboard_router, prefix="/api/v1", tags=["Analytics — Dashboard"]
+    )
+    # Business reports (built by analytics, sent by notifications): same URLs as before the move
+    app.include_router(business_reports_router, prefix="/api/v1/notifications", tags=["Notifications"])
+    app.include_router(
+        internal_business_reports_router, prefix="/api/v1/notifications", tags=["Notifications"]
     )
     # Audit (integrity checks)
     app.include_router(audit_router, prefix="/api/v1", tags=["Audit"])

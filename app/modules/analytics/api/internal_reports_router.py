@@ -1,6 +1,6 @@
 """
-app/api/routers/notifications/internal_scheduler_router.py
-──────────────────────────────────────────────────────────────
+app/modules/analytics/api/internal_reports_router.py
+─────────────────────────────────────────────────────
 Authenticated internal trigger endpoints for scheduled reports.
 
 These endpoints replace the unreliable in-process scheduler.
@@ -15,10 +15,10 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 import logfire
 
-from app.modules.notifications.api.deps import get_report_service
+from app.modules.analytics.api.deps import get_business_report_service
 from app.api.deps import verify_internal_trigger_secret
-from app.modules.notifications.schemas.report_dto import ReportDeliveryResult
-from app.modules.notifications.services.report_notifications import ReportNotificationService
+from app.modules.analytics.services.business_report_service import BusinessReportService
+from app.modules.notifications import ReportDeliveryResult
 from app.shared.datetime_utils import cairo_today
 
 router = APIRouter(prefix="/internal/reports", tags=["Internal — Scheduled Reports"])
@@ -88,7 +88,7 @@ def _scheduled_report_response(result: ReportDeliveryResult) -> JSONResponse:
 async def trigger_daily_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
     _secret_ok: None = Depends(verify_internal_trigger_secret),
-    svc: ReportNotificationService = Depends(get_report_service),
+    svc: BusinessReportService = Depends(get_business_report_service),
 ):
     """Trigger the daily business report for a specific reporting period."""
     report_date = target_date or _get_yesterday_cairo()
@@ -100,7 +100,7 @@ async def trigger_daily_report(
 async def trigger_weekly_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
     _secret_ok: None = Depends(verify_internal_trigger_secret),
-    svc: ReportNotificationService = Depends(get_report_service),
+    svc: BusinessReportService = Depends(get_business_report_service),
 ):
     """Trigger the weekly business report for a specific reporting period."""
     report_date = target_date or _get_yesterday_cairo()
@@ -112,7 +112,7 @@ async def trigger_weekly_report(
 async def trigger_monthly_report(
     target_date: Optional[date] = Query(None, description="Report date (defaults to yesterday in Cairo timezone)"),
     _secret_ok: None = Depends(verify_internal_trigger_secret),
-    svc: ReportNotificationService = Depends(get_report_service),
+    svc: BusinessReportService = Depends(get_business_report_service),
 ):
     """Trigger the monthly business report for a specific reporting period."""
     report_date = target_date or _get_yesterday_cairo()
