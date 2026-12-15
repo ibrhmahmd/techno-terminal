@@ -15,7 +15,7 @@ from sqlmodel import Session, select, col
 
 from app.modules.notifications.models.notification_template import NotificationTemplate
 from app.modules.notifications.models.notification_log import NotificationLog
-from sqlalchemy import func
+from sqlalchemy import func, text
 
 
 class NotificationRepository:
@@ -219,3 +219,15 @@ class NotificationRepository:
             )
         return self._session.exec(stmt).one()
 
+    def get_student_remaining_debt(self, student_id: int) -> float:
+        """Positive debt on active enrollments: sum of v_enrollment_balance.amount_remaining."""
+        result = self._session.execute(
+            text("""
+                SELECT COALESCE(SUM(vb.amount_remaining), 0)
+                FROM v_enrollment_balance vb
+                JOIN enrollments e ON e.id = vb.enrollment_id
+                WHERE vb.student_id = :sid AND e.status = 'active'
+            """),
+            {"sid": student_id},
+        ).first()
+        return float(result[0] or 0) if result else 0.0

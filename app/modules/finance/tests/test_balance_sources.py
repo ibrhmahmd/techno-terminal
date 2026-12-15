@@ -12,7 +12,7 @@ from app.modules.finance.models import Payment, Receipt
 from app.modules.finance.repositories.payment_repository import PaymentRepository
 from app.modules.finance.services.receipt_generation_service import ReceiptGenerationService
 from app.modules.finance.services.receipt_service import ReceiptService
-from app.modules.notifications.repositories.reports_repository import ReportsRepository
+from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.testing.db_helpers import (
     create_minimal_group_bundle,
     create_student_with_enrollment,
@@ -95,7 +95,7 @@ def test_receipt_debt_ignores_dropped_enrollment(uow):
     _line(s, r, student.id, active.id, 500)
 
     assert ReceiptGenerationService(uow)._receipts.get_student_remaining_debt(student.id) == 0
-    assert ReportsRepository(s).get_student_remaining_debt(student.id) == 0
+    assert NotificationRepository(s).get_student_remaining_debt(student.id) == 0
     assert "Remaining Balance" not in ReceiptGenerationService(uow).generate_receipt_text(r.id)
 
 
@@ -109,7 +109,7 @@ def test_credit_on_one_enrollment_does_not_hide_debt_on_another(uow):
     _line(s, r, student.id, credit.id, 300)  # 200 over-paid
 
     assert ReceiptGenerationService(uow)._receipts.get_student_remaining_debt(student.id) == 400
-    assert ReportsRepository(s).get_student_remaining_debt(student.id) == 400
+    assert NotificationRepository(s).get_student_remaining_debt(student.id) == 400
     assert "Remaining Balance: $400.00" in ReceiptGenerationService(uow).generate_receipt_text(r.id)
 
 

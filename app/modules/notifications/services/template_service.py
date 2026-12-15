@@ -9,13 +9,13 @@ from app.modules.notifications.models.notification_template import NotificationT
 from app.modules.notifications.repositories.admin_settings_repository import AdminSettingsRepository
 from app.modules.notifications.schemas.template_dto import TemplateTestResultDTO
 from app.shared.exceptions import BusinessRuleError, NotFoundError
-from app.modules.notifications.services.report_notifications import ReportNotificationService
+from app.modules.notifications.services.base_notification_service import BaseNotificationService
 
 
 class TemplateService:
     def __init__(self, repo: NotificationRepositoryInterface) -> None:
         self._repo = repo
-        self._reports = ReportNotificationService(repo)
+        self._reports = BaseNotificationService(repo)
 
     def get_all_templates(self) -> list[NotificationTemplate]:
         return self._repo.get_all_templates()

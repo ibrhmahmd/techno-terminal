@@ -13,12 +13,13 @@ from fastapi import Depends
 from app.db.uow import unit_of_work
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.notifications.services.alert_notifications import AlertNotificationService
+from app.modules.notifications.services.bulk_notifications import BulkNotificationService
 from app.modules.notifications.services.competition_notifications import CompetitionNotificationService
 from app.modules.notifications.services.enrollment_notifications import EnrollmentNotificationService
 from app.modules.notifications.services.notification_log_service import NotificationLogService
 from app.modules.notifications.services.notification_retry_service import NotificationRetryService
 from app.modules.notifications.services.payment_notifications import PaymentNotificationService
-from app.modules.notifications.services.report_notifications import ReportNotificationService
+from app.modules.notifications.services.report_delivery_service import ReportDeliveryService
 from app.modules.notifications.services.task_notifications import TaskNotificationService
 from app.modules.notifications.services.template_service import TemplateService
 
@@ -41,8 +42,14 @@ def get_retry_service(repo: NotificationRepository = Depends(get_notification_re
     return NotificationRetryService(repo)
 
 
-def get_report_service(repo: NotificationRepository = Depends(get_notification_repository)) -> ReportNotificationService:
-    return ReportNotificationService(repo)
+def get_bulk_service(repo: NotificationRepository = Depends(get_notification_repository)) -> BulkNotificationService:
+    return BulkNotificationService(repo)
+
+
+def get_report_delivery_service(
+    repo: NotificationRepository = Depends(get_notification_repository),
+) -> ReportDeliveryService:
+    return ReportDeliveryService(repo)
 
 
 def get_alert_service(repo: NotificationRepository = Depends(get_notification_repository)) -> AlertNotificationService:

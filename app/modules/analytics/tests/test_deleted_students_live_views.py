@@ -9,8 +9,8 @@ from app.modules.enrollments.models import Enrollment
 from app.modules.enrollments.services.student_deletion_service import StudentDeletionService
 from app.modules.finance.repositories.payment_repository import PaymentRepository
 from app.modules.finance.tests.characterization.test_finance_api import _seed_enrollment
-from app.modules.notifications.repositories.reports_repository import ReportsRepository
-from app.modules.notifications.schemas.report_dto import PeriodReportAggregateDTO
+from app.modules.analytics.repositories.reports_repository import ReportsRepository
+from app.modules.analytics.schemas.report_schemas import PeriodReportAggregateDTO
 from app.shared.datetime_utils import utc_now
 
 

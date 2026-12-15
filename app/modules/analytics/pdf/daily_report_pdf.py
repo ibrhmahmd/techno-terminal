@@ -1,5 +1,5 @@
 """
-app/modules/notifications/pdf/daily_report_pdf.py
+app/modules/analytics/pdf/daily_report_pdf.py
 ─────────────────────────────────────────────────────────────
 PDF generation for daily business reports.
 B&W theme, optimised for 30+ payment rows, printer-friendly.
@@ -15,7 +15,7 @@ from reportlab.platypus import (
     SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable,
 )
 
-from app.modules.notifications.schemas.report_dto import DailyReportAggregateDTO
+from app.modules.analytics.schemas.report_schemas import DailyReportAggregateDTO
 
 # ── Colour palette (B&W) ────────────────────────────────────────────────
 HEADER_BG   = colors.HexColor('#333333')

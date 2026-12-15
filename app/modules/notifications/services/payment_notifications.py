@@ -10,7 +10,6 @@ from typing import Any, Optional
 import logging
 from fastapi import BackgroundTasks
 
-from app.modules.notifications.repositories.reports_repository import ReportsRepository
 from app.modules.notifications.services.base_notification_service import BaseNotificationService
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.finance.models.receipt import Receipt
@@ -165,7 +164,7 @@ class PaymentNotificationService(BaseNotificationService):
             # Fetch Remaining Balance
             balance_remaining = 0.0
             try:
-                balance_remaining = ReportsRepository(session).get_student_remaining_debt(student.id)
+                balance_remaining = NotificationRepository(session).get_student_remaining_debt(student.id)
             except Exception:
                 pass
 

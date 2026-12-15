@@ -14,7 +14,7 @@ from app.modules.finance.tests.fakes import FakePaymentNotifier
 from app.modules.notifications.dispatchers.email_dispatcher import GmailEmailDispatcher
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
 from app.modules.notifications.services.payment_notifications import PaymentNotificationService
-from app.modules.notifications.tests.test_internal_scheduler import _build_report_service
+from app.modules.analytics.tests.test_internal_scheduler import _build_report_service
 from app.testing.notification_mocks import InMemoryReportDeliveryLedger, MockEmailDispatcher
 
 

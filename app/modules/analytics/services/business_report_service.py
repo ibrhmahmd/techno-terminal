@@ -1,75 +1,55 @@
 """
-app/modules/notifications/services/report_notifications.py
-─────────────────────────────────────────────────────────────
-Scheduled report notifications for employees.
+app/modules/analytics/services/business_report_service.py
+─────────────────────────────────────────────────────────
+Builds the daily, weekly and monthly business reports (figures, HTML variables, PDF).
+Sending and the delivery ledger belong to notifications' ReportDeliveryService.
 """
 from datetime import date, timedelta
-from app.shared.datetime_utils import cairo_today
 from typing import Optional
 import asyncio
+import calendar
+from base64 import b64encode
 from html import escape
 import logging
 
-from app.modules.notifications.services.base_notification_service import BaseNotificationService
-from app.modules.notifications.services.safe_html import SafeHtml
-from app.modules.notifications.interfaces.i_report_delivery_ledger import (
-    ReportDeliveryLedgerInterface,
-)
-from app.modules.notifications.models.notification_template import NotificationTemplate
-from app.modules.notifications.repositories.notification_repository import NotificationRepository
-from app.modules.notifications.repositories.report_delivery_ledger import SqlReportDeliveryLedger
-from app.modules.notifications.repositories.reports_repository import ReportsRepository
 from app.db.uow import unit_of_work
-from app.modules.notifications.schemas.report_dto import (
-    PeriodReportAggregateDTO,
+from app.modules.analytics.pdf.daily_report_pdf import generate_daily_report_pdf
+from app.modules.analytics.repositories.reports_repository import ReportsRepository
+from app.modules.analytics.schemas.report_schemas import (
     DailyReportAggregateDTO,
-    ReportDeliveryResult,
+    PeriodReportAggregateDTO,
 )
-from app.modules.notifications.pdf.daily_report_pdf import generate_daily_report_pdf
-import calendar
-from base64 import b64encode
+from app.modules.notifications import (
+    PreparedReportDelivery,
+    ReportDeliveryResult,
+    ReportDeliveryService,
+    SafeHtml,
+)
+from app.shared.datetime_utils import cairo_today
 from app.shared.exceptions import NotFoundError
 
 
 logger = logging.getLogger(__name__)
 
-_Prepared = ReportDeliveryResult | tuple[NotificationTemplate, list, date, dict, Optional[list]]
+_Prepared = ReportDeliveryResult | tuple[
+    PreparedReportDelivery, date, dict, Optional[list[tuple[str, bytes, str]]]
+]
 
 
-class ReportNotificationService(BaseNotificationService):
-    """Handles: daily, weekly, monthly business reports."""
-    
-    def __init__(
-        self,
-        repo: NotificationRepository,
-        ledger: Optional[ReportDeliveryLedgerInterface] = None,
-    ):
-        super().__init__(repo)
-        self._ledger: ReportDeliveryLedgerInterface = (
-            ledger if ledger is not None else SqlReportDeliveryLedger()
-        )
-    
+class BusinessReportService:
+    """Builds the business reports and hands them to the delivery service."""
+
+    def __init__(self, delivery: ReportDeliveryService):
+        self._delivery = delivery
+
     # ── Scheduled Report Methods ─────────────────────────────────────────
-    
+
     def _prepare_daily_report(self, target_date: Optional[date]) -> _Prepared:
         """Blocking half of the daily report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
-        template = self._get_template_by_name("daily_report")
-        if not template:
-            logger.warning("daily_report template not found - report is not configured.")
-            return ReportDeliveryResult(
-                report_type="daily_report",
-                period_start=report_date,
-                outcome="not_configured",
-            )
-
-        recipients = self._resolve_notification_recipients("daily_report")
-        if not template.is_active or not recipients:
-            return ReportDeliveryResult(
-                report_type="daily_report",
-                period_start=report_date,
-                outcome="disabled",
-            )
+        prepared = self._delivery.prepare("daily_report", report_date)
+        if isinstance(prepared, ReportDeliveryResult):
+            return prepared
 
         aggregates = self._fetch_daily_aggregates(report_date)
         variables = self._build_variables(aggregates, report_date)
@@ -90,36 +70,22 @@ class ReportNotificationService(BaseNotificationService):
             filename = f"daily_report_{report_date.strftime('%Y-%m-%d')}.pdf"
             attachments = [(filename, pdf_bytes, "application/pdf")]
 
-        return template, recipients, report_date, variables, attachments
-    
+        return prepared, report_date, variables, attachments
+
     def _prepare_weekly_report(self, target_date: Optional[date]) -> _Prepared:
         """Blocking half of the weekly report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
         period_start = report_date - timedelta(days=report_date.weekday())
-        template = self._get_template_by_name("weekly_report")
-        if not template:
-            logger.warning("weekly_report template not found - report is not configured.")
-            return ReportDeliveryResult(
-                report_type="weekly_report",
-                period_start=period_start,
-                outcome="not_configured",
-            )
-        
-        # Get notification recipients (fallback handled automatically by base service)
-        recipients = self._resolve_notification_recipients("weekly_report")
-        if not template.is_active or not recipients:
-            return ReportDeliveryResult(
-                report_type="weekly_report",
-                period_start=period_start,
-                outcome="disabled",
-            )
-        
+        prepared = self._delivery.prepare("weekly_report", period_start)
+        if isinstance(prepared, ReportDeliveryResult):
+            return prepared
+
         week_start = period_start
         completed_week_end = week_start + timedelta(days=6)
         week_end = completed_week_end if completed_week_end < cairo_today() else report_date
-        
+
         aggregates = self._fetch_weekly_aggregates(week_start, week_end)
-        
+
         variables = {
             "week_start": week_start.strftime("%Y-%m-%d"),
             "week_end": week_end.strftime("%Y-%m-%d"),
@@ -135,29 +101,15 @@ class ReportNotificationService(BaseNotificationService):
             "dropped_enrollments": aggregates.dropped_enrollments,
         }
 
-        return template, recipients, period_start, variables, None
+        return prepared, period_start, variables, None
 
     def _prepare_monthly_report(self, target_date: Optional[date]) -> _Prepared:
         """Blocking half of the monthly report: DB reads, variables, PDF. Run off the event loop."""
         report_date = target_date or cairo_today()
         period_start = report_date.replace(day=1)
-        template = self._get_template_by_name("monthly_report")
-        if not template:
-            logger.warning("monthly_report template not found - report is not configured.")
-            return ReportDeliveryResult(
-                report_type="monthly_report",
-                period_start=period_start,
-                outcome="not_configured",
-            )
-
-        # Get notification recipients (fallback handled automatically by base service)
-        recipients = self._resolve_notification_recipients("monthly_report")
-        if not template.is_active or not recipients:
-            return ReportDeliveryResult(
-                report_type="monthly_report",
-                period_start=period_start,
-                outcome="disabled",
-            )
+        prepared = self._delivery.prepare("monthly_report", period_start)
+        if isinstance(prepared, ReportDeliveryResult):
+            return prepared
 
         month_start = period_start
         last_day = calendar.monthrange(month_start.year, month_start.month)[1]
@@ -180,8 +132,8 @@ class ReportNotificationService(BaseNotificationService):
             "top_courses": SafeHtml(aggregates.top_courses),
             "revenue_breakdown": SafeHtml(aggregates.revenue_breakdown),
         }
-        
-        return template, recipients, period_start, variables, None
+
+        return prepared, period_start, variables, None
 
     async def send_daily_report(
         self,
@@ -215,103 +167,12 @@ class ReportNotificationService(BaseNotificationService):
         prepared = await asyncio.to_thread(prepare, target_date)
         if isinstance(prepared, ReportDeliveryResult):
             return prepared
-        template, recipients, period_start, variables, attachments = prepared
-        return await self._deliver_report(
-            template, recipients, period_start, variables,
+        delivery_prepared, period_start, variables, attachments = prepared
+        return await self._delivery.deliver(
+            delivery_prepared, period_start, variables,
             attachments=attachments, force=force,
         )
 
-    async def _deliver_report(
-        self,
-        template: NotificationTemplate,
-        recipients: list[tuple[str, int, str]],
-        period_start: date,
-        variables: dict,
-        attachments: Optional[list[tuple[str, bytes, str]]] = None,
-        force: bool = False,
-    ) -> ReportDeliveryResult:
-        report_type = template.name
-        body = self._render_template(template, variables)
-        subject = None
-        if template.subject:
-            subject = template.subject
-            for key, value in variables.items():
-                subject = subject.replace(f"{{{{{key}}}}}", str(value))
-
-        sent = 0
-        failed = 0
-        skipped = 0
-        errors: list[str] = []
-
-        def _record_error(message: str) -> None:
-            if message not in errors and len(errors) < 5:
-                errors.append(message)
-
-        for contact, recipient_id, recipient_type in recipients:
-            if force:
-                delivered = await self._dispatch(
-                    template,
-                    "EMAIL",
-                    recipient_type,
-                    recipient_id,
-                    contact,
-                    variables,
-                    attachments=attachments,
-                )
-                if delivered:
-                    sent += 1
-                else:
-                    failed += 1
-                    _record_error(f"Delivery failed for {contact}")
-                continue
-
-            log_id = await asyncio.to_thread(
-                self._ledger.claim,
-                template_id=template.id,
-                period_start=period_start,
-                recipient_type=recipient_type,
-                recipient_id=recipient_id,
-                recipient_contact=contact,
-                subject=subject,
-                body=body,
-            )
-            if log_id is None:
-                skipped += 1
-                continue
-
-            try:
-                success, error = await self._email.send(contact, body, subject, attachments)
-            except Exception as send_error:
-                success, error = False, str(send_error)
-
-            if success:
-                await asyncio.to_thread(self._ledger.mark, log_id, "SENT", None)
-                sent += 1
-            else:
-                error_message = error or f"Delivery failed for {contact}"
-                await asyncio.to_thread(self._ledger.mark, log_id, "FAILED", error_message)
-                failed += 1
-                _record_error(error_message)
-
-        if sent > 0 and failed > 0:
-            outcome = "partial"
-        elif sent > 0:
-            outcome = "delivered"
-        elif failed > 0:
-            outcome = "failed"
-        else:
-            outcome = "nothing_to_send"
-
-        return ReportDeliveryResult(
-            report_type=report_type,
-            period_start=period_start,
-            outcome=outcome,
-            sent=sent,
-            failed=failed,
-            skipped=skipped,
-            errors=errors,
-        )
-    
     # ── Public Helpers for Date-Param Endpoints ─────────────────────────
 
     def get_daily_report_pdf_base64(self, target_date: date) -> tuple[str, str]:
@@ -328,8 +189,8 @@ class ReportNotificationService(BaseNotificationService):
 
     def get_report_assets(
         self, target_date: date
-    ) -> tuple[list[tuple[str, bytes, str]], dict, object]:
-        """Build PDF bytes + variables + template for async dispatch. Raises NotFoundError if no data."""
+    ) -> tuple[list[tuple[str, bytes, str]], dict]:
+        """Build PDF bytes + variables for async dispatch. Raises NotFoundError if no data."""
         aggregates = self._fetch_daily_aggregates(target_date)
         has_data = self._has_data(aggregates)
         if not has_data:
@@ -342,8 +203,7 @@ class ReportNotificationService(BaseNotificationService):
         filename = f"daily_report_{target_date.isoformat()}.pdf"
         attachments = [(filename, pdf_bytes, "application/pdf")]
         variables = self._build_variables(aggregates, target_date)
-        template = self._get_template_by_name("daily_report")
-        return attachments, variables, template
+        return attachments, variables
 
     def get_daily_report_data(self, target_date: date) -> DailyReportAggregateDTO:
         """Return aggregate data for a date, raising 404 if empty."""
@@ -687,31 +547,3 @@ class ReportNotificationService(BaseNotificationService):
         """Fetch enriched monthly metrics."""
         with unit_of_work() as uow:
             return ReportsRepository(uow.session).get_monthly_aggregates(month_start, month_end)
-    
-    # ── Bulk Marketing (now sends to all admins via email) ──────────────
-    
-    def send_bulk(
-        self, parent_ids: list[int], template_name: str, extra_vars: dict, #TODO remove Dict and write a typed DTO class
-        background_tasks
-    ) -> int:
-        """Queue email messages to all admins. Returns queued count."""
-        template = self._get_template_by_name(template_name)
-        if not template or not template.is_active:
-            return 0
-        
-        # Get notification recipients (fallback handled automatically by base service)
-        recipients = self._resolve_notification_recipients("bulk")
-        
-        count = 0
-        for email, recipient_id, recipient_type in recipients:
-            variables = extra_vars.copy()
-            variables.setdefault("parent_name", "Admin")
-            
-            background_tasks.add_task(
-                self._dispatch, template, "EMAIL", recipient_type,
-                recipient_id, email, variables
-            )
-            count += 1
-        
-
-        return count

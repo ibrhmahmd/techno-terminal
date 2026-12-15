@@ -20,7 +20,7 @@ FALLBACK_EMAIL = settings.fallback_email
 FALLBACK_RECIPIENT_ID = -1  # Special ID to indicate fallback
 
 from app.modules.notifications.repositories.notification_repository import NotificationRepository
-from app.modules.notifications.repositories.reports_repository import ReportsRepository
+from app.modules.notifications.repositories.admin_settings_repository import AdminSettingsRepository
 from app.modules.notifications.dispatchers.email_dispatcher import GmailEmailDispatcher
 from app.modules.notifications.services.safe_html import SafeHtml
 from app.modules.notifications.models.notification_template import NotificationTemplate
@@ -105,7 +105,7 @@ class BaseNotificationService:
         # Get all active additional recipients for this notification type where the admin has it enabled
         try:
             with self._new_session() as session:
-                result = ReportsRepository(session).get_enabled_additional_recipients(notification_type)
+                result = AdminSettingsRepository(session).get_enabled_additional_recipients(notification_type)
             for recipient_id, email in result:
                 if email and self._is_valid_email(email):
                     recipients.append((email, recipient_id, "EMPLOYEE"))
@@ -120,7 +120,7 @@ class BaseNotificationService:
             # If the admin has settings rows but all are disabled, respect that choice.
             try:
                 with self._new_session() as session:
-                    if ReportsRepository(session).is_notification_type_disabled(notification_type):
+                    if AdminSettingsRepository(session).is_notification_type_disabled(notification_type):
                         logger.info("Notification type '%s' explicitly disabled — skipping fallback.", notification_type)
                         return []
             except Exception as e:
