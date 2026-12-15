@@ -26,17 +26,13 @@ class FinancialRepository:
     def get_revenue_by_date(self, start: date, end: date) -> list[RevenueByDateDTO]:
         """Daily revenue totals between two dates."""
         stmt = text("""
-            SELECT
-                (r.paid_at AT TIME ZONE 'Africa/Cairo')::date AS day,
-                COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
-                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue
-            FROM receipts r
-            JOIN payments p ON p.receipt_id = r.id
-            WHERE (r.paid_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
+            SELECT day, SUM(net_revenue) AS net_revenue
+            FROM v_finance_daily_revenue
+            WHERE day BETWEEN :start AND :end
             GROUP BY day
             ORDER BY day
         """)
-        rows = self._session.execute(stmt, {"start": str(start), "end": str(end)}).all()
+        rows = self._session.execute(stmt, {"start": start, "end": end}).all()
         return [RevenueByDateDTO(**r._mapping) for r in rows]
 
 
@@ -44,17 +40,15 @@ class FinancialRepository:
         """Revenue totals grouped by payment method between two dates."""
         stmt = text("""
             SELECT
-                r.payment_method,
-                COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
-                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue,
-                COUNT(DISTINCT r.id) AS receipt_count
-            FROM receipts r
-            JOIN payments p ON p.receipt_id = r.id
-            WHERE (r.paid_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
-            GROUP BY r.payment_method
+                payment_method,
+                SUM(net_revenue) AS net_revenue,
+                SUM(receipt_count)::int AS receipt_count
+            FROM v_finance_daily_revenue
+            WHERE day BETWEEN :start AND :end
+            GROUP BY payment_method
             ORDER BY net_revenue DESC
         """)
-        rows = self._session.execute(stmt, {"start": str(start), "end": str(end)}).all()
+        rows = self._session.execute(stmt, {"start": start, "end": end}).all()
         return [RevenueByMethodDTO(**r._mapping) for r in rows]
 
 
@@ -108,51 +102,26 @@ class FinancialRepository:
         period_start = period_end - relativedelta(months=months)
         previous_period_start = period_start - relativedelta(months=months)
     
-        # 1. Fetch ALL daily revenue across previous + current periods in ONE query
-        daily_revenue_stmt = text("""
-            SELECT
-                (r.paid_at AT TIME ZONE 'Africa/Cairo')::date AS day,
-                COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
-                  - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue
-            FROM receipts r
-            JOIN payments p ON p.receipt_id = r.id
-            WHERE (r.paid_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :prev_start AND :end
-            GROUP BY day
-            ORDER BY day
-        """)
-        daily_rows = self._session.execute(
-            daily_revenue_stmt, 
-            {"prev_start": str(previous_period_start), "end": str(period_end)}
-        ).all()
-    
         # Separate into current vs previous periods in python
         monthly_breakdown = []
         total_revenue = 0.0
         previous_period_revenue = 0.0
-    
-        for row in daily_rows:
-            day_val = row.day
-            if isinstance(day_val, str):
-                from datetime import datetime
-                day_val = datetime.strptime(day_val, "%Y-%m-%d").date()
-        
-            if day_val >= period_start:
-                monthly_breakdown.append(RevenueByDateDTO(day=day_val, net_revenue=row.net_revenue))
+
+        for row in self.get_revenue_by_date(previous_period_start, period_end):
+            if row.day >= period_start:
+                monthly_breakdown.append(row)
                 total_revenue += float(row.net_revenue)
             else:
                 previous_period_revenue += float(row.net_revenue)
 
-        # 2. Get total receipts for current period
-        total_receipts_stmt = text("""
-            SELECT COUNT(DISTINCT r.id) 
-            FROM receipts r
-            WHERE (r.paid_at AT TIME ZONE 'Africa/Cairo')::date BETWEEN :start AND :end
-        """)
         total_receipts = self._session.execute(
-            total_receipts_stmt, 
-            {"start": str(period_start), "end": str(period_end)}
+            text("""
+                SELECT SUM(receipt_count)::int FROM v_finance_daily_revenue
+                WHERE day BETWEEN :start AND :end
+            """),
+            {"start": period_start, "end": period_end},
         ).scalar() or 0
-    
+
         # Calculate trend
         if previous_period_revenue > 0:
             revenue_change_pct = round(

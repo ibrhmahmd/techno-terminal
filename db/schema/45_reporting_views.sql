@@ -1528,3 +1528,16 @@ SELECT
     'Migration 076 applied successfully' AS status,
     (SELECT count(*) FROM pg_views
      WHERE schemaname = 'public' AND viewname LIKE 'v_bi%') AS bi_view_count;
+
+
+-- ---- from db/migrations/093_finance_daily_revenue_view.sql ----
+CREATE OR REPLACE VIEW v_finance_daily_revenue WITH (security_invoker = on) AS
+SELECT
+    (r.paid_at AT TIME ZONE 'Africa/Cairo')::date AS day,
+    r.payment_method,
+    COUNT(DISTINCT r.id) AS receipt_count,
+    COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type IN ('payment','charge')), 0)
+      - COALESCE(SUM(p.amount) FILTER (WHERE p.transaction_type = 'refund'), 0) AS net_revenue
+FROM receipts r
+JOIN payments p ON p.receipt_id = r.id AND p.deleted_at IS NULL
+GROUP BY 1, 2;
