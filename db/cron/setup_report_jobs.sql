@@ -8,9 +8,9 @@
 -- ── Reports ───────────────────────────────────────────────────────────────────
 -- 08:00 Cairo (winter)
 select cron.schedule('tt-report-daily', '0 6 * * *',
-  $$select public.tt_call_internal('/api/v1/internal/reports/daily-report/trigger')$$);
+  $$select public.tt_call_internal('/api/v1/notifications/internal/reports/daily-report/trigger')$$);
 select cron.schedule('tt-report-weekly', '0 6 * * 1',
-  $$select public.tt_call_internal('/api/v1/internal/reports/weekly-report/trigger')$$);
+  $$select public.tt_call_internal('/api/v1/notifications/internal/reports/weekly-report/trigger')$$);
 select cron.schedule('tt-report-monthly', '0 6 1 * *',
-  $$select public.tt_call_internal('/api/v1/internal/reports/monthly-report/trigger')$$);
+  $$select public.tt_call_internal('/api/v1/notifications/internal/reports/monthly-report/trigger')$$);
 

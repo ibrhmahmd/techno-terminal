@@ -1,7 +1,7 @@
 # Scheduled jobs (pg_cron)
 
 The API has no in-process scheduler. Supabase pg_cron + pg_net call
-`/api/v1/internal/tasks/spawn` and `/api/v1/internal/reports/*`, guarded by the
+`/api/v1/internal/tasks/spawn` and `/api/v1/notifications/internal/reports/*`, guarded by the
 `X-Internal-Trigger-Secret` header (`INTERNAL_TRIGGER_SECRET` on the app).
 
 Apply per environment, in the Supabase SQL editor, in this order:
