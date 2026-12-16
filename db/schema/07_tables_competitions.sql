@@ -16,7 +16,8 @@ CREATE TABLE competitions (
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     fee_per_student NUMERIC DEFAULT 0.0,
     edition_year INTEGER NOT NULL,
-    CONSTRAINT uq_competitions_name_edition_year UNIQUE (name, edition_year)
+    CONSTRAINT uq_competitions_name_edition_year UNIQUE (name, edition_year),
+    CONSTRAINT competitions_fee_per_student_nonneg CHECK (fee_per_student >= 0)
 );
 
 CREATE TABLE teams (
@@ -53,7 +54,10 @@ CREATE TABLE team_members (
     amount_paid NUMERIC DEFAULT 0.00,
     CONSTRAINT team_members_student_id_fkey FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
     CONSTRAINT team_members_team_id_fkey FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
-    CONSTRAINT team_members_team_id_student_id_key UNIQUE (team_id, student_id)
+    CONSTRAINT team_members_team_id_student_id_key UNIQUE (team_id, student_id),
+    CONSTRAINT team_members_amount_due_nonneg CHECK (amount_due >= 0),
+    CONSTRAINT team_members_amount_paid_nonneg CHECK (amount_paid >= 0),
+    CONSTRAINT team_members_paid_le_due CHECK (amount_paid <= amount_due)
 );
 
 ALTER TABLE payments ADD CONSTRAINT payments_team_member_id_fkey FOREIGN KEY (team_member_id) REFERENCES team_members(id);

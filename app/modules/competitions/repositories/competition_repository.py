@@ -55,6 +55,14 @@ class CompetitionRepository:
         return c
 
 
+    def name_year_taken(self, name: str, edition_year: int, exclude_id: Optional[int] = None) -> bool:
+        stmt = select(Competition.id).where(
+            Competition.name == name, Competition.edition_year == edition_year
+        )
+        if exclude_id is not None:
+            stmt = stmt.where(Competition.id != exclude_id)
+        return self._session.exec(stmt.limit(1)).first() is not None
+
     def list_competitions(self) -> list[Competition]:
         stmt = select(Competition).order_by(Competition.competition_date.desc())
         return list(self._session.exec(stmt).all())

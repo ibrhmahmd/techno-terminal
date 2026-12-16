@@ -92,6 +92,9 @@ class TeamService(TeamServiceBase):
     def update_team(self, team_id: int, **kwargs) -> TeamDTO | None:
         """Update team fields."""
         db = self._uow.session
+        if self._teams.get_team(team_id) is None:
+            return None
+        self._require_coach_and_group(kwargs.get("coach_id"), kwargs.get("group_id"))
         team = self._teams.update_team(team_id, **kwargs)
         if team:
             self._uow.commit()
@@ -107,6 +110,10 @@ class TeamService(TeamServiceBase):
             if m.amount_paid > 0:
                 raise BusinessRuleError(
                     "Cannot delete team with members who have paid fees."
+                )
+            if self._teams.has_payment_history(m.id):
+                raise BusinessRuleError(
+                    "Cannot delete team: a member has payment history."
                 )
         result = self._teams.delete_team(team_id)
         self._uow.commit()

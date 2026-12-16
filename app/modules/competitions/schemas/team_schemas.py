@@ -4,8 +4,8 @@ app/modules/competitions/schemas/team_schemas.py
 Typed DTOs for Teams, Team Members, and complex cross-entity responses.
 """
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, ConfigDict, field_validator
+from typing import Annotated, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.shared.validators import validate_non_empty_string
 from app.modules.competitions.schemas.competition_schemas import CompetitionDTO
 
@@ -50,7 +50,7 @@ class RegisterTeamInput(BaseModel):
     project_name: Optional[str] = None
     project_description: Optional[str] = None
     student_ids: Optional[list[int]] = None  # Optional if group_id provided
-    student_fees: Optional[dict[int, float]] = None  # Per-student fees, missing defaults to 0
+    student_fees: Optional[dict[int, Annotated[float, Field(ge=0)]]] = None  # Per-student fees, missing defaults to 0
     coach_id: Optional[int] = None
     group_id: Optional[int] = None  # If provided, pre-fills students from group roster
     notes: Optional[str] = None  # Additional notes
@@ -69,7 +69,7 @@ class RegisterTeamInput(BaseModel):
 class AddTeamMemberInput(BaseModel):
     """Input for adding a member to an existing team."""
     student_id: int
-    amount_due: Optional[float] = None  # Fee amount due for this member
+    amount_due: Optional[float] = Field(None, ge=0)  # Fee amount due for this member
 
 
 # ── Complex Service Aggregate Output DTOs ─────────────────────────────────
